@@ -1,5 +1,11 @@
 # Paradox MG5050 integration: research findings
 
+> Historical initial investigation. See the [independent engineering review](paradox-independent-review.md)
+> for the current evidence matrix, owner-confirmed communication topology,
+> serial-first decision gates and proposed architecture. In particular, absence
+> from PAI does not prove absence from panel firmware; electrical levels and
+> the candidate loop circuit below have not been verified on this installation.
+
 Research date: 2026-11-30. **Desk research only.** Nothing was connected to a
 panel, no panel setting was read or changed, the existing Arduino Ethernet
 gateway and PAI connection were not touched, and no integration code exists.

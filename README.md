@@ -109,5 +109,6 @@ See [docs/WIRING.md](docs/WIRING.md). Pins are set in
 - [Testing](docs/TESTING.md)
 - [Communication reliability](docs/RELIABILITY.md)
 - [Paradox integration research](docs/paradox-integration.md)
+- [Independent Paradox engineering review and gateway architecture](docs/paradox-independent-review.md)
 - [Dependencies](docs/DEPENDENCIES.md)
 - [Reuse of the Barista Controller](docs/BARISTA_REUSE.md)

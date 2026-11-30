@@ -18,6 +18,10 @@ Versions follow [Semantic Versioning](https://semver.org/).
   password `12345678`.
 - Reliability, browser load and capture scripts.
 - Research: [Paradox MG5050 integration](docs/paradox-integration.md).
+- Independent [Paradox engineering review](docs/paradox-independent-review.md):
+  serial evidence matrix, existing Leonardo/PAI/BabyWare topology, passive bus
+  bench proposal, isolated-output comparison, modular gateway design and phased
+  acceptance gates. Research only; no live alarm or firmware changes.
 
 ### Changed
 

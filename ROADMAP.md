@@ -65,6 +65,12 @@ Implementation waits for radar commissioning and the owner's decision.
 - [x] Desk research: virtual zones, IP150 emulators, PAI
       ([findings](docs/paradox-integration.md))
 - [ ] Owner answers and read-only panel survey
+- [x] Independent serial-first engineering review and evidence matrix;
+      owner-reported Leonardo/PAI/BabyWare topology recorded
+      ([assessment and phased gates](docs/paradox-independent-review.md))
+- [ ] Confirm physical panel identity and gateway v0.4.0 source; establish
+      manufacturer-supported serial external-input capability or choose fallback
+- [ ] Isolated spare-panel passive bus diagnostics and supervised output bench tests
 - [ ] Zone gateway and room controller publisher against a simulated panel
 - [ ] One test zone on the panel, with approval
 
