@@ -3,8 +3,8 @@
 // Non-blocking command transaction:
 //   enable configuration -> requested operations -> end configuration
 // Each step waits for the matching ACK, with a timeout and one retry for the
-// enable/end steps. Only read commands and the engineering-mode toggle are
-// implemented; nothing here changes stored radar settings.
+// enable/end steps. The only commands that change a sensor are the
+// engineering-mode and tracking-mode selections.
 
 #include "Ld2410Protocol.h"
 
@@ -17,7 +17,11 @@ enum class Operation : uint8_t
   ReadResolution,
   EngineeringOn,
   EngineeringOff,
-  ReadTrackingMode
+  ReadTrackingMode,
+  SetSingleTarget,
+  SetMultiTarget,
+  ReadZoneFilter,
+  ReadMac
 };
 
 constexpr size_t kMaxOperations = 5;
@@ -29,6 +33,10 @@ struct SessionReport
   size_t operationCount = 0;
   Operation operations[kMaxOperations] = {};
   bool succeeded[kMaxOperations] = {};
+  Outcome outcomes[kMaxOperations] = {};
+
+  // Outcome of one operation, NotRun if it was not part of this transaction.
+  Outcome outcomeOf(Operation operation) const;
 
   bool allSucceeded() const;
 };
@@ -58,6 +66,7 @@ public:
   const Parameters& parameters() const { return parameters_; }
   Resolution resolution() const { return resolution_; }
   TrackingMode trackingMode() const { return trackingMode_; }
+  const ZoneFilter& zoneFilter() const { return zoneFilter_; }
 
 private:
   enum class Step : uint8_t
@@ -76,6 +85,7 @@ private:
   uint32_t queuedMs_ = 0;
   bool sendQueued_ = false;
   TrackingMode trackingMode_ = TrackingMode::Unknown;
+  ZoneFilter zoneFilter_;
   Step step_ = Step::Idle;
   uint8_t attempt_ = 0;
   size_t index_ = 0;
@@ -88,7 +98,7 @@ private:
   uint16_t expectedCommand() const;
   void send(uint32_t nowMs);
   void enter(Step step, uint32_t nowMs);
-  void finishOperation(bool success, uint32_t nowMs);
+  void finishOperation(Outcome outcome, uint32_t nowMs);
   void finish();
 };
 }  // namespace ld2410

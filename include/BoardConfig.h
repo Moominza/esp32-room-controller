@@ -27,8 +27,16 @@
 #define ROOM_ALARM_OUTPUT_PIN -1
 #endif
 
+// Password of the first-time setup hotspot (8 to 63 characters). Deliberately
+// simple; the web "admin" password is a separate per-device key.
+#ifndef ROOM_SETUP_AP_PASSWORD
+#define ROOM_SETUP_AP_PASSWORD "12345678"
+#endif
+
 namespace board
 {
+constexpr const char* kSetupApPassword = ROOM_SETUP_AP_PASSWORD;
+static_assert(sizeof(ROOM_SETUP_AP_PASSWORD) >= 9, "the setup password needs 8 characters");
 constexpr int kRadarRxPin = ROOM_RADAR_RX_PIN;
 constexpr int kRadarTxPin = ROOM_RADAR_TX_PIN;
 constexpr int kRadarOutPin = ROOM_RADAR_OUT_PIN;

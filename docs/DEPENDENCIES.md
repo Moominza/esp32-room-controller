@@ -19,8 +19,15 @@ ArduinoJson is the only third-party firmware library.
 
 ## LD2450 protocol reference
 
-A small own driver (`lib/ld2450_protocol`), cross-checked against the ESPHome
-`ld2450` component (dev branch, commit `1992be177a`).
+A small own driver (`lib/ld2450_protocol`), checked against:
+
+- Hi-Link "HLK-LD2450 Serial Communication Protocol" V1.03 (2023-10-17), from the
+  manufacturer's document folder. Command words, values and reply layouts match;
+  several of its example replies are used as test data.
+- ESPHome `ld2450` component (dev branch, commit `1992be177a`), which also
+  pauses 50 ms between commands.
+- ESPHome `rd03d` component, a compatible module for which it sends only the two
+  tracking-mode commands.
 
 ## LD2410C library evaluation
 

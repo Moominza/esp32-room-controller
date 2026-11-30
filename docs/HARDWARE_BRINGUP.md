@@ -1,5 +1,24 @@
 # Hardware bring-up
 
+## Current board: ESP32-S3 (2026-11-30, physical hardware)
+
+The owner supplied a second spare board to replace the one with the unreliable
+Wi-Fi link (see [RELIABILITY.md](RELIABILITY.md)).
+
+| Item | Result |
+|---|---|
+| Chip | ESP32-S3, revision 0.2, N16R8 module |
+| Flash | 16 MB |
+| PSRAM | Not enabled or used by this build; GPIO35-37 are reported as reserved |
+| Serial adapter | CH343, COM10 at the time; automatic reset works |
+| Previous firmware | A `led_strip` demo; whole flash backed up and checksum verified (`backups/`, not in git) |
+| Upload | Successful over USB; later updates over Wi-Fi |
+| Radar | Silent at first. Online after 5 V was measured on `5Vin` (see [WIRING.md](WIRING.md)) |
+| Wi-Fi | Set up from a phone through the setup access point; station connection verified |
+
+Build and install with `-e esp32s3` (the default environment). Everything below
+concerns the first board.
+
 ## First inspection on 2026-11-30 (before upload)
 
 | Item | Result |

@@ -84,6 +84,48 @@ void test_three_targets_with_signs()
   TEST_ASSERT_FLOAT_WITHIN(0.1f, 26.6f, angleDegrees(frame.targets[1]));
 }
 
+void test_all_three_slots_are_independent()
+{
+  // Targets in slots 1 and 3 only: a gap must not hide the later slot.
+  std::vector<uint8_t> frame(kThree, kThree + kFrameSize);
+  for (int i = 12; i < 20; i++) frame[i] = 0;
+  Frame decoded;
+  TEST_ASSERT_TRUE(decodeFrame(frame.data(), decoded));
+  TEST_ASSERT_EQUAL_UINT8(2, decoded.targetCount());
+  TEST_ASSERT_TRUE(decoded.targets[0].present);
+  TEST_ASSERT_FALSE(decoded.targets[1].present);
+  TEST_ASSERT_TRUE(decoded.targets[2].present);
+  TEST_ASSERT_FALSE(decoded.slotOccupied(1));
+  TEST_ASSERT_TRUE(decoded.slotOccupied(2));
+  TEST_ASSERT_EQUAL_UINT8_ARRAY(frame.data() + 20, decoded.raw[2], kSlotSize);
+}
+
+void test_slot_with_bytes_but_no_position_is_visible()
+{
+  std::vector<uint8_t> frame(kEmpty, kEmpty + kFrameSize);
+  frame[18] = 0x68;  // slot 2 resolution only
+  Frame decoded;
+  TEST_ASSERT_TRUE(decodeFrame(frame.data(), decoded));
+  TEST_ASSERT_EQUAL_UINT8(0, decoded.targetCount());
+  TEST_ASSERT_TRUE(decoded.slotOccupied(1));
+}
+
+void test_frames_are_counted_by_number_of_targets()
+{
+  Link link(1000);
+  feed(link, kEmpty, kFrameSize);
+  feed(link, kCaptured, kFrameSize);
+  feed(link, kThree, kFrameSize);
+  feed(link, kThree, kFrameSize);
+  TEST_ASSERT_EQUAL_UINT32(1, link.framesWithTargets(0));
+  TEST_ASSERT_EQUAL_UINT32(1, link.framesWithTargets(1));
+  TEST_ASSERT_EQUAL_UINT32(0, link.framesWithTargets(2));
+  TEST_ASSERT_EQUAL_UINT32(2, link.framesWithTargets(3));
+  TEST_ASSERT_EQUAL_UINT32(0, link.framesWithTargets(4));
+  link.resetTargetCounts();
+  TEST_ASSERT_EQUAL_UINT32(0, link.framesWithTargets(3));
+}
+
 void test_empty_frame_has_no_targets()
 {
   Frame frame;
@@ -146,6 +188,9 @@ int main(int, char**)
   RUN_TEST(test_captured_frame_with_one_target);
   RUN_TEST(test_captured_moving_target);
   RUN_TEST(test_three_targets_with_signs);
+  RUN_TEST(test_all_three_slots_are_independent);
+  RUN_TEST(test_slot_with_bytes_but_no_position_is_visible);
+  RUN_TEST(test_frames_are_counted_by_number_of_targets);
   RUN_TEST(test_empty_frame_has_no_targets);
   RUN_TEST(test_resynchronises_after_noise_and_truncation);
   RUN_TEST(test_bad_tail_is_invalid_and_not_online);

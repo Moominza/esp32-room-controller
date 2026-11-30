@@ -21,10 +21,9 @@ void Ld2410Sensor::onByte(uint8_t byte, uint32_t nowMs)
   }
 }
 
-void Ld2410Sensor::update(uint32_t nowMs)
+void Ld2410Sensor::onUpdate(uint32_t nowMs)
 {
   link_.update(nowMs);
-  LocalSensor::update(nowMs);
 }
 
 void Ld2410Sensor::fill(SensorState& state) const
@@ -48,7 +47,7 @@ bool Ld2410Sensor::requestInfo(uint32_t nowMs)
   const ld2410::Operation operations[] = {ld2410::Operation::ReadFirmware,
                                           ld2410::Operation::ReadParameters,
                                           ld2410::Operation::ReadResolution};
-  return session_.start(operations, 3, nowMs);
+  return startSession(operations, 3, nowMs);
 }
 
 bool Ld2410Sensor::infoComplete() const
@@ -60,6 +59,6 @@ bool Ld2410Sensor::setEngineeringMode(bool enabled, uint32_t nowMs)
 {
   const ld2410::Operation operation =
       enabled ? ld2410::Operation::EngineeringOn : ld2410::Operation::EngineeringOff;
-  return session_.start(&operation, 1, nowMs);
+  return startSession(&operation, 1, nowMs);
 }
 }  // namespace room

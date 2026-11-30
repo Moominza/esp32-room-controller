@@ -8,24 +8,15 @@ namespace
 {
 // Upper bound per update() so a busy UART cannot starve the rest of the loop.
 constexpr int kMaxBytesPerUpdate = 512;
-// The sensor sends no data while being configured. Keep a read in which two
-// commands go unanswered shorter than the offline timeout (1.5 s).
-constexpr uint32_t kAckTimeoutMs = 400;
-constexpr uint32_t kCommandGapMs = 100;
+constexpr size_t kCaptureChunk = 64;
 }  // namespace
 
-LocalSensor::LocalSensor(HardwareSerial& uart)
-    : session_(&LocalSensor::writeToUart, &uart, kAckTimeoutMs, kCommandGapMs)
-{
-}
-
-void LocalSensor::writeToUart(const uint8_t* data, size_t length, void* context)
-{
-  static_cast<HardwareSerial*>(context)->write(data, length);
-}
-
-RadarManager::RadarManager()
-    : uart_(board::kRadarUartNumber), ld2410_(uart_), ld2450_(uart_), active_(&ld2450_)
+RadarManager::RadarManager(CaptureLog& capture)
+    : capture_(capture),
+      uart_(board::kRadarUartNumber),
+      ld2410_(uart_),
+      ld2450_(uart_),
+      active_(&ld2450_)
 {
 }
 
@@ -40,10 +31,23 @@ void RadarManager::begin(SensorModel model)
   }
   uart_.setRxBufferSize(board::kRadarRxBufferBytes);
   uart_.begin(board::kRadarBaud, SERIAL_8N1, board::kRadarRxPin, board::kRadarTxPin);
+  uart_.onReceiveError([this](hardwareSerial_error_t error) {
+    if (error == UART_BUFFER_FULL_ERROR || error == UART_FIFO_OVF_ERROR)
+    {
+      uartOverflows_ = uartOverflows_ + 1;
+    }
+    else
+    {
+      uartErrors_ = uartErrors_ + 1;
+    }
+  });
 }
 
-void RadarManager::update(uint32_t nowMs)
+size_t RadarManager::update(uint32_t nowMs)
 {
+  const size_t waiting = static_cast<size_t>(uart_.available());
+  uint8_t chunk[kCaptureChunk];
+  size_t chunkLength = 0;
   for (int i = 0; i < kMaxBytesPerUpdate && uart_.available() > 0; i++)
   {
     const uint8_t byte = static_cast<uint8_t>(uart_.read());
@@ -51,9 +55,17 @@ void RadarManager::update(uint32_t nowMs)
     {
       raw_[rawLength_++] = byte;
     }
-    active_->onByte(byte, nowMs);
+    chunk[chunkLength++] = byte;
+    if (chunkLength == sizeof(chunk))
+    {
+      capture_.append(nowMs, chunk, chunkLength);
+      chunkLength = 0;
+    }
+    active_->receive(byte, nowMs);
   }
+  capture_.append(nowMs, chunk, chunkLength);
   active_->update(nowMs);
+  return waiting;
 }
 
 void RadarManager::fill(SensorState& state) const

@@ -10,7 +10,7 @@ namespace room
 class EventLog
 {
 public:
-  static constexpr size_t kCapacity = 40;
+  static constexpr size_t kCapacity = 60;
   static constexpr size_t kTextSize = 80;
 
   struct Entry

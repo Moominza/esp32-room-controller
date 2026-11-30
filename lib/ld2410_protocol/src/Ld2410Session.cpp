@@ -14,10 +14,23 @@ uint16_t commandFor(Operation operation)
     case Operation::EngineeringOn: return kCmdEngineeringOn;
     case Operation::EngineeringOff: return kCmdEngineeringOff;
     case Operation::ReadTrackingMode: return kCmdReadTrackingMode;
+    case Operation::SetSingleTarget: return kCmdSingleTarget;
+    case Operation::SetMultiTarget: return kCmdMultiTarget;
+    case Operation::ReadZoneFilter: return kCmdReadZoneFilter;
+    case Operation::ReadMac: return kCmdReadMac;
   }
   return 0;
 }
 }  // namespace
+
+Outcome SessionReport::outcomeOf(Operation operation) const
+{
+  for (size_t i = 0; i < operationCount; i++)
+  {
+    if (operations[i] == operation) return outcomes[i];
+  }
+  return Outcome::NotRun;
+}
 
 bool SessionReport::allSucceeded() const
 {
@@ -69,11 +82,13 @@ uint16_t Session::expectedCommand() const
 
 void Session::send(uint32_t nowMs)
 {
-  const uint8_t enableValue[2] = {0x01, 0x00};
-  const bool isEnable = step_ == Step::Enable;
+  // "Enable configuration" and "read MAC" both take the value 0x0001.
+  const uint8_t one[2] = {0x01, 0x00};
+  const uint16_t command = expectedCommand();
+  const bool hasValue = command == kCmdEnableConfig || command == kCmdReadMac;
   uint8_t frame[kMaxCommandFrame];
-  const size_t length = buildCommand(expectedCommand(), isEnable ? enableValue : nullptr,
-                                     isEnable ? sizeof(enableValue) : 0, frame, sizeof(frame));
+  const size_t length = buildCommand(command, hasValue ? one : nullptr, hasValue ? sizeof(one) : 0,
+                                     frame, sizeof(frame));
   sentMs_ = nowMs;
   sendQueued_ = false;
   if (length > 0 && write_ != nullptr)
@@ -97,9 +112,10 @@ void Session::enter(Step step, uint32_t nowMs)
   }
 }
 
-void Session::finishOperation(bool success, uint32_t nowMs)
+void Session::finishOperation(Outcome outcome, uint32_t nowMs)
 {
-  report_.succeeded[index_] = success;
+  report_.outcomes[index_] = outcome;
+  report_.succeeded[index_] = outcome == Outcome::Ok;
   index_++;
   enter(index_ < report_.operationCount ? Step::Run : Step::End, nowMs);
 }
@@ -136,8 +152,12 @@ void Session::onAck(const Ack& ack, uint32_t nowMs)
         case Operation::EngineeringOn:
         case Operation::EngineeringOff: break;
         case Operation::ReadTrackingMode: success = decodeTrackingMode(ack, trackingMode_); break;
+        case Operation::SetSingleTarget:
+        case Operation::SetMultiTarget: break;
+        case Operation::ReadZoneFilter: success = decodeZoneFilter(ack, zoneFilter_); break;
+        case Operation::ReadMac: success = ok && ack.length >= 6; break;
       }
-      finishOperation(success, nowMs);
+      finishOperation(!ok ? Outcome::Refused : success ? Outcome::Ok : Outcome::BadReply, nowMs);
       break;
     }
 
@@ -172,7 +192,7 @@ void Session::update(uint32_t nowMs)
 
   if (step_ == Step::Run)
   {
-    finishOperation(false, nowMs);
+    finishOperation(Outcome::NoReply, nowMs);
     return;
   }
 

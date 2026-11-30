@@ -7,15 +7,17 @@
 
 #include "SettingsValidation.h"
 #include "Version.h"
+#include "net/NetworkTask.h"
 #include "system/ResetReason.h"
 
-// Embedded by board_build.embed_txtfiles / embed_files (see platformio.ini).
-extern const uint8_t kIndexStart[] asm("_binary_web_index_html_start");
-extern const uint8_t kIndexEnd[] asm("_binary_web_index_html_end");
-extern const uint8_t kCssStart[] asm("_binary_web_app_css_start");
-extern const uint8_t kCssEnd[] asm("_binary_web_app_css_end");
-extern const uint8_t kJsStart[] asm("_binary_web_app_js_start");
-extern const uint8_t kJsEnd[] asm("_binary_web_app_js_end");
+// Embedded by board_build.embed_files (see platformio.ini). The .gz files are
+// written by scripts/gzip_web.py and sent with Content-Encoding: gzip.
+extern const uint8_t kIndexStart[] asm("_binary_web_dist_index_html_gz_start");
+extern const uint8_t kIndexEnd[] asm("_binary_web_dist_index_html_gz_end");
+extern const uint8_t kCssStart[] asm("_binary_web_dist_app_css_gz_start");
+extern const uint8_t kCssEnd[] asm("_binary_web_dist_app_css_gz_end");
+extern const uint8_t kJsStart[] asm("_binary_web_dist_app_js_gz_start");
+extern const uint8_t kJsEnd[] asm("_binary_web_dist_app_js_gz_end");
 extern const uint8_t kLogoStart[] asm("_binary_web_logo_png_start");
 extern const uint8_t kLogoEnd[] asm("_binary_web_logo_png_end");
 
@@ -28,31 +30,39 @@ constexpr const char* kRealm = "Room Controller";
 constexpr const char* kChangeHeader = "X-Room-Request";
 constexpr size_t kMaxBody = 2048;
 constexpr uint32_t kRestartDelayMs = 1500;
-
-// Text files are embedded with a terminating zero that must not be sent.
-size_t textLength(const uint8_t* start, const uint8_t* end)
-{
-  return static_cast<size_t>(end - start) - 1;
-}
+constexpr uint32_t kSlowRequestMs = 1000;
+constexpr size_t kCapturePage = 1400;  // bytes of text per download request
+// Changes with every build, so browsers can keep the page files until then.
+constexpr const char* kAssetTag = "\"" __DATE__ " " __TIME__ "\"";
 }  // namespace
 
 void WebInterface::begin()
 {
-  static const char* headers[] = {kChangeHeader};
-  server_.collectHeaders(headers, 1);
+  static const char* headers[] = {kChangeHeader, "If-None-Match"};
+  server_.collectHeaders(headers, 2);
+  server_.on("/api/diagnostics", HTTP_GET, [this] { handleDiagnostics(); });
+  server_.on("/api/diagnostics/power-save", HTTP_POST, [this] {
+    if (!requireChange()) return;
+    const String mode = server_.arg("mode");
+    if (mode != "on" && mode != "off")
+    {
+      sendResult(400, "Mode must be on or off");
+      return;
+    }
+    wifi_.setPowerSave(mode == "on");
+    sendResult(200, "Applied until the next restart");
+  });
 
   server_.on("/", HTTP_GET, [this] {
-    sendAsset("text/html; charset=utf-8", kIndexStart, textLength(kIndexStart, kIndexEnd));
+    sendAsset("text/html; charset=utf-8", kIndexStart, kIndexEnd, true);
   });
-  server_.on("/app.css", HTTP_GET, [this] {
-    sendAsset("text/css; charset=utf-8", kCssStart, textLength(kCssStart, kCssEnd));
-  });
+  server_.on("/app.css", HTTP_GET,
+             [this] { sendAsset("text/css; charset=utf-8", kCssStart, kCssEnd, true); });
   server_.on("/app.js", HTTP_GET, [this] {
-    sendAsset("application/javascript; charset=utf-8", kJsStart, textLength(kJsStart, kJsEnd));
+    sendAsset("application/javascript; charset=utf-8", kJsStart, kJsEnd, true);
   });
-  server_.on("/logo.png", HTTP_GET, [this] {
-    sendAsset("image/png", kLogoStart, static_cast<size_t>(kLogoEnd - kLogoStart));
-  });
+  server_.on("/logo.png", HTTP_GET,
+             [this] { sendAsset("image/png", kLogoStart, kLogoEnd, false); });
 
   server_.on("/api/status", HTTP_GET, [this] { handleStatus(); });
   server_.on("/api/events", HTTP_GET, [this] { sendJson(200, shared_.eventsAsJson()); });
@@ -66,7 +76,7 @@ void WebInterface::begin()
   server_.on("/api/settings", HTTP_POST, [this] { handleSaveSettings(); });
   server_.on("/api/wifi/scan", HTTP_GET, [this] { handleScanResults(); });
   server_.on("/api/wifi/scan", HTTP_POST, [this] {
-    if (!requireChange()) return;
+    if (!requireChangeOrSetup()) return;
     wifi_.startScan();
     sendResult(200, "Scanning");
   });
@@ -78,9 +88,79 @@ void WebInterface::begin()
     sendResult(200, "Restarting");
     shared_.requestRestart(kRestartDelayMs);
   });
+  server_.on("/api/radar", HTTP_GET, [this] { handleRadarDiagnostics(); });
+  server_.on("/api/radar/tracking", HTTP_POST, [this] { handleTracking(); });
+  server_.on("/api/radar/query", HTTP_POST, [this] {
+    if (requireChange()) queueRadar(RadarRequest::TrackStatus);
+  });
+  server_.on("/api/radar/counts/reset", HTTP_POST, [this] {
+    if (requireChange()) queueRadar(RadarRequest::ResetCounts);
+  });
+  server_.on("/api/radar/capture", HTTP_POST, [this] { handleCaptureControl(); });
+  server_.on("/api/radar/capture", HTTP_GET, [this] { handleCaptureDownload(); });
   server_.addHandler(&updateHandler_);  // POST /api/update
   server_.onNotFound([this] { handleNotFound(); });
   server_.begin();
+}
+
+void WebInterface::update()
+{
+  served_ = false;
+  const uint32_t started = millis();
+  server_.handleClient();
+  if (served_)
+  {
+    NetworkDiagnostics& d = wifi_.diagnostics();
+    d.requestMs.add(millis() - started);
+  }
+  const uint32_t now = millis();
+  if (now - lastSystemSampleMs_ >= 1000)
+  {
+    lastSystemSampleMs_ = now;
+    const uint32_t largest = ESP.getMaxAllocHeap();
+    if (minLargestBlock_ == 0 || largest < minLargestBlock_) minLargestBlock_ = largest;
+    wifi_.diagnostics().silentDropped = server_.silentDropped();
+    wifi_.diagnostics().sendFailures = server_.sendFailures();
+  }
+}
+
+// Called by the reply functions, after the data has been handed to the stack.
+void WebInterface::noteReply()
+{
+  served_ = true;
+  NetworkDiagnostics& d = wifi_.diagnostics();
+  const uint32_t age = server_.connectionAgeMs();
+  d.requests++;
+  d.connectionMs.add(age);
+  if (age >= kSlowRequestMs) d.slowRequests++;
+}
+
+void WebInterface::handleDiagnostics()
+{
+  SystemDiagnostics system;
+  system.uptimeS = millis() / 1000;
+  system.resetReason = resetReasonText(esp_reset_reason());
+  system.freeHeap = ESP.getFreeHeap();
+  system.minFreeHeap = ESP.getMinFreeHeap();
+  system.largestBlock = ESP.getMaxAllocHeap();
+  system.minLargestBlock = minLargestBlock_;
+  uint32_t loopStack = 0;
+  const SensingDiagnostics sensing = shared_.sensing(&loopStack);
+  system.loopStackFree = loopStack;
+  system.loopStackSize = getArduinoLoopTaskStackSize();
+  system.netStackFree = uxTaskGetStackHighWaterMark(nullptr);
+  system.netStackSize = kNetworkStackBytes;
+  system.maxLockWaitUs = shared_.maxLockWaitUs();
+  SensorState sensors[kMaxSensors];
+  if (shared_.sensors(sensors) > 0)
+  {
+    system.validFrames = sensors[0].stats.validFrames;
+    system.invalidFrames = sensors[0].stats.invalidFrames;
+    system.uartBytes = sensors[0].stats.bytes;
+  }
+  wifi_.diagnostics().silentDropped = server_.silentDropped();
+  wifi_.diagnostics().sendFailures = server_.sendFailures();
+  sendJson(200, diagnosticsJson(system, wifi_.diagnostics(), sensing));
 }
 
 void WebInterface::securityHeaders()
@@ -92,11 +172,24 @@ void WebInterface::securityHeaders()
   server_.sendHeader("Content-Security-Policy", "default-src 'self'");
 }
 
-void WebInterface::sendAsset(const char* type, const uint8_t* start, size_t length)
+void WebInterface::sendAsset(const char* type, const uint8_t* start, const uint8_t* end,
+                             bool gzipped)
 {
   securityHeaders();
+  // The browser revalidates, and downloads again only after a new build.
   server_.sendHeader("Cache-Control", "no-cache");
-  server_.send_P(200, type, reinterpret_cast<const char*>(start), length);
+  server_.sendHeader("ETag", kAssetTag);
+  if (server_.header("If-None-Match") == kAssetTag)
+  {
+    server_.send(304, type, "");
+  }
+  else
+  {
+    if (gzipped) server_.sendHeader("Content-Encoding", "gzip");
+    server_.send_P(200, type, reinterpret_cast<const char*>(start),
+                   static_cast<size_t>(end - start));
+  }
+  noteReply();
 }
 
 void WebInterface::sendJson(int code, const std::string& body)
@@ -104,6 +197,7 @@ void WebInterface::sendJson(int code, const std::string& body)
   securityHeaders();
   server_.sendHeader("Cache-Control", "no-store");
   server_.send(code, "application/json", body.c_str());
+  noteReply();
 }
 
 void WebInterface::sendResult(int code, const char* message)
@@ -145,6 +239,8 @@ void WebInterface::handleUpdateData()
         server_.header(kChangeHeader) == "1" && server_.authenticate(kUser, wifi_.setupKey());
     if (!updateAllowed_) return;
     shared_.log("Firmware update started");
+    // A connection that vanished can leave an earlier attempt open.
+    if (Update.isRunning()) Update.abort();
     if (!Update.begin(UPDATE_SIZE_UNKNOWN)) Update.printError(Serial);
   }
   else if (!updateAllowed_)
@@ -195,6 +291,26 @@ void WebInterface::handleUpdateFinished()
   shared_.requestRestart(kRestartDelayMs);
 }
 
+bool WebInterface::fromOpenSetup()
+{
+  return wifi_.openSetup() && server_.client().localIP() == WiFi.softAPIP();
+}
+
+bool WebInterface::requireAdminOrSetup()
+{
+  return fromOpenSetup() || requireAdmin();
+}
+
+bool WebInterface::requireChangeOrSetup()
+{
+  if (server_.header(kChangeHeader) != "1")
+  {
+    sendResult(403, "Missing request header");
+    return false;
+  }
+  return requireAdminOrSetup();
+}
+
 void WebInterface::handleStatus()
 {
   const DeviceSettings device = shared_.device();
@@ -215,7 +331,7 @@ void WebInterface::handleStatus()
 
 void WebInterface::handleConfig()
 {
-  if (!requireAdmin()) return;
+  if (!requireAdminOrSetup()) return;
   const DeviceSettings device = shared_.device();
   const WifiCredentials& wifi = wifi_.credentials();
   JsonDocument doc;
@@ -236,7 +352,7 @@ void WebInterface::handleConfig()
 
 void WebInterface::handleSaveSettings()
 {
-  if (!requireChange()) return;
+  if (!requireChangeOrSetup()) return;
   const DeviceSettings current = shared_.device();
   DeviceSettings next = current;
   const String deviceName = server_.arg("deviceName");
@@ -301,9 +417,120 @@ void WebInterface::handleSaveLayout()
   sendResult(200, "Saved");
 }
 
+void WebInterface::queueRadar(RadarRequest request)
+{
+  if (shared_.device().model != SensorModel::Ld2450)
+  {
+    sendResult(400, "The local sensor is not an LD2450");
+  }
+  else if (shared_.requestRadar(request))
+  {
+    sendResult(200, "Command queued. The confirmed result appears below");
+  }
+  else
+  {
+    sendResult(409, "Another radar command is waiting. Try again");
+  }
+}
+
+void WebInterface::handleTracking()
+{
+  if (!requireChange()) return;
+  const String mode = server_.arg("mode");
+  if (mode == "single")
+  {
+    queueRadar(RadarRequest::TrackSingle);
+  }
+  else if (mode == "multi")
+  {
+    queueRadar(RadarRequest::TrackMulti);
+  }
+  else
+  {
+    sendResult(400, "Mode must be single or multi");
+  }
+}
+
+// Recording state and the bytes of the latest command session.
+void WebInterface::handleRadarDiagnostics()
+{
+  const CaptureLog& capture = shared_.capture();
+  char head[160];
+  snprintf(head, sizeof(head),
+           "{\"capture\":{\"recording\":%s,\"full\":%s,\"bytes\":%u,\"capacity\":%u,"
+           "\"seconds\":%lu},",
+           capture.recording() ? "true" : "false", capture.full() ? "true" : "false",
+           static_cast<unsigned>(capture.buffer().used()),
+           static_cast<unsigned>(capture.buffer().capacity()),
+           static_cast<unsigned long>(capture.buffer().durationMs() / 1000));
+  const std::string trace = shared_.traceAsJson();  // {"trace":[...]}
+  sendJson(200, std::string(head) + trace.substr(1));
+}
+
+void WebInterface::handleCaptureControl()
+{
+  if (!requireChange()) return;
+  const String action = server_.arg("action");
+  if (action == "start")
+  {
+    if (!shared_.capture().start())
+    {
+      sendResult(500, "Not enough free memory to record");
+      return;
+    }
+    shared_.log("Raw radar recording started");
+    sendResult(200, "Recording");
+  }
+  else if (action == "stop")
+  {
+    shared_.capture().stop();
+    shared_.log("Raw radar recording stopped");
+    sendResult(200, "Stopped");
+  }
+  else
+  {
+    sendResult(400, "Action must be start or stop");
+  }
+}
+
+// One line per record: milliseconds, then the bytes in hex. The recording is
+// fetched in small pages (?offset=N, next offset in X-Next-Offset), so that a
+// weak link only has to repeat a page, not the whole file.
+void WebInterface::handleCaptureDownload()
+{
+  const CaptureLog& capture = shared_.capture();
+  if (capture.recording())
+  {
+    sendResult(409, "Stop the recording before downloading it");
+    return;
+  }
+  const long requested = server_.arg("offset").toInt();
+  size_t offset = requested > 0 ? static_cast<size_t>(requested) : 0;
+  String page;
+  page.reserve(kCapturePage + 800);
+  uint32_t ms = 0;
+  const uint8_t* data = nullptr;
+  size_t length = 0;
+  char hex[3 * 255 + 1];
+  while (page.length() < kCapturePage && capture.buffer().read(offset, ms, data, length))
+  {
+    formatHex(data, length, hex, sizeof(hex));
+    page += ms;
+    page += ',';
+    page += hex;
+    page += '\n';
+  }
+  securityHeaders();
+  server_.sendHeader("Cache-Control", "no-store");
+  server_.sendHeader("X-Next-Offset", String(offset));
+  server_.sendHeader("X-Total", String(capture.buffer().used()));
+  server_.send(200, "text/plain", page);
+  noteReply();
+}
+
 void WebInterface::handleScanResults()
 {
-  if (!requireAdmin()) return;
+  if (!requireAdminOrSetup()) return;
   const int16_t count = WiFi.scanComplete();
   JsonDocument doc;
   doc["scanning"] = count == WIFI_SCAN_RUNNING;
@@ -324,7 +551,7 @@ void WebInterface::handleScanResults()
 
 void WebInterface::handleWifiSave()
 {
-  if (!requireChange()) return;
+  if (!requireChangeOrSetup()) return;
   const String ssid = server_.arg("ssid");
   String password = server_.arg("password");
   const bool open = server_.arg("open") == "1";

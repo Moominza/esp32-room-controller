@@ -94,6 +94,16 @@ for path in ("/api/settings", "/api/wifi/save", "/api/wifi/forget", "/api/wifi/s
 check("no restart during hostile requests",
       json.loads(call("/api/status")[1])["device"]["uptimeS"] >= boot_uptime)
 
+form_type = "application/x-www-form-urlencoded"
+for path, body in (("/api/radar/tracking", b"mode=multi"), ("/api/radar/query", b""),
+                   ("/api/radar/counts/reset", b""), ("/api/radar/capture", b"action=start"),
+                   ("/api/diagnostics/power-save", b"mode=on")):
+    check(path + " needs a login", call(path, body, ctype=form_type)[0] == 401)
+    check(path + " needs the request header",
+          call(path, body, auth=key, header=False, ctype=form_type)[0] == 403)
+check("unknown tracking mode rejected",
+      call("/api/radar/tracking", b"mode=both", auth=key, ctype=form_type)[0] == 400)
+
 bad = dict(original, width=100)
 code, text = call("/api/layout", json.dumps(bad).encode(), auth=key)
 check("invalid layout rejected", code == 400, text)

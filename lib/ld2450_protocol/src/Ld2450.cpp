@@ -9,7 +9,6 @@ namespace
 {
 constexpr uint8_t kHeader[4] = {0xAA, 0xFF, 0x03, 0x00};
 constexpr uint8_t kTail[2] = {0x55, 0xCC};
-constexpr size_t kTargetSize = 8;
 
 int16_t signMagnitude(const uint8_t* p)
 {
@@ -17,6 +16,16 @@ int16_t signMagnitude(const uint8_t* p)
   return (p[1] & 0x80) ? magnitude : static_cast<int16_t>(-magnitude);
 }
 }  // namespace
+
+bool Frame::slotOccupied(uint8_t slot) const
+{
+  if (slot >= kMaxTargets) return false;
+  for (uint8_t byte : raw[slot])
+  {
+    if (byte != 0) return true;
+  }
+  return false;
+}
 
 uint8_t Frame::targetCount() const
 {
@@ -56,7 +65,8 @@ bool decodeFrame(const uint8_t* data, Frame& out)
   Frame frame;
   for (uint8_t i = 0; i < kMaxTargets; i++)
   {
-    const uint8_t* p = data + 4 + i * kTargetSize;
+    const uint8_t* p = data + 4 + i * kSlotSize;
+    memcpy(frame.raw[i], p, kSlotSize);
     Target& target = frame.targets[i];
     target.xMm = signMagnitude(p);
     target.yMm = signMagnitude(p + 2);
@@ -113,6 +123,7 @@ bool Link::push(uint8_t byte, uint32_t nowMs)
   {
     size_ = 0;
     validFrames_++;
+    byCount_[frame_.targetCount()]++;
     lastFrameMs_ = nowMs;
     online_ = true;
     return true;
@@ -123,6 +134,11 @@ bool Link::push(uint8_t byte, uint32_t nowMs)
   memmove(buffer_, buffer_ + 1, size_);
   resynchronise();
   return false;
+}
+
+void Link::resetTargetCounts()
+{
+  for (uint32_t& count : byCount_) count = 0;
 }
 
 void Link::update(uint32_t nowMs)

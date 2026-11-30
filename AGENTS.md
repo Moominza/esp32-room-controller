@@ -6,6 +6,9 @@
 - `pio run -e esp32dev` - must build without new warnings.
 - `python scripts/ota_upload.py HOST --serial COMx` - update over Wi-Fi.
 - `python scripts/hw_check_web.py HOST COMx` - run after web changes.
+- `python scripts/test_dashboard_link.py` - run after `web/` changes (simulated).
+- `python scripts/reliability_test.py HOST --out DIR` and
+  `summarise_reliability.py DIR` - communication measurements.
 - PlatformIO on Windows may only be at
   `%USERPROFILE%\.platformio\penv\Scripts\platformio.exe`.
 
@@ -39,8 +42,15 @@
 - Never register an upload callback with `WebServer::on` (see the handler in
   `WebInterface.h`).
 - Every route that changes state must use `requireChange()`.
-- Complete and validate Phase 1 before Bluetooth work. MQTT, Home Assistant and
-  Paradox are currently out of scope.
+- Never show old readings as current; a failed request is not an empty room.
+- Headless browsers must be closed with `Browser.close`; ending only the first
+  process leaks the others and overloads the PC.
+- Compare network results only between runs on an otherwise idle PC.
+- Complete and validate Phase 1 before Bluetooth work. MQTT and Home Assistant
+  are currently out of scope. Paradox is research only
+  (`docs/paradox-integration.md`): connect nothing to the panel, change no panel
+  setting and leave the existing gateway and PAI connection alone unless the
+  owner approves it.
 - The Barista Controller repository is a read-only reference. Copy from it; do
   not modify it. See `docs/BARISTA_REUSE.md`.
 - Check library APIs against their source before using them; pin versions.

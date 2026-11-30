@@ -7,6 +7,7 @@
 - [x] Project, toolchain, CI, private repository
 - [x] Board identified (ESP32-D0WD-V3, 4 MB), previous flash backed up
 - [x] Upload and serial console on hardware
+- [x] Moved to an ESP32-S3 (16 MB), previous flash backed up
 
 ## Phase 1 - LD2450 commissioning
 
@@ -19,10 +20,14 @@
 - [x] Communication diagnostics
 - [x] Web login and firmware update over Wi-Fi
 - [ ] Walk test: distance accuracy, left/right orientation, zone edges
-- [ ] Two and three people on hardware
+- [ ] Two and three people on hardware (two-target frames seen, not controlled)
 - [ ] LD2450 firmware version and tracking mode (module does not answer)
-- [ ] Setup access point and captive portal on hardware
-- [ ] Wi-Fi outage and recovery on hardware
+- [x] Setup access point and first-time Wi-Fi setup from a phone
+- [x] Communication reliability on the S3: 48 minutes of load without a failed
+      status request ([results](docs/RELIABILITY.md))
+- [x] Dashboard recovers by itself after a controller restart
+- [ ] Wi-Fi or router outage and recovery on hardware
+- [ ] Task watchdog reset: reproduce and explain
 - [ ] Physical sensor disconnect on hardware
 
 ## Phase 2 - Multi-sensor architecture
@@ -52,6 +57,16 @@ This is a custom BLE client gateway, not an ESPHome Bluetooth proxy.
 - [ ] Bluetooth Devices page
 - [ ] LD2410C setting changes with read-back verification
 - [ ] Pet calibration recordings and CSV export
+
+## Paradox integration (research, separate milestone)
+
+Implementation waits for radar commissioning and the owner's decision.
+
+- [x] Desk research: virtual zones, IP150 emulators, PAI
+      ([findings](docs/paradox-integration.md))
+- [ ] Owner answers and read-only panel survey
+- [ ] Zone gateway and room controller publisher against a simulated panel
+- [ ] One test zone on the panel, with approval
 
 ## Later
 

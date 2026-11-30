@@ -28,6 +28,7 @@ void AppController::begin()
   settings::loadLayout(layout);
   shared_.setLayout(layout);
 
+  preferredMode_ = settings::loadTrackingPreference();
   radar_.begin(device.model);
   console_.printBanner();
 
@@ -63,7 +64,18 @@ void AppController::refreshSensor()
 void AppController::update()
 {
   const uint32_t now = millis();
-  radar_.update(now);
+  const uint32_t nowUs = micros();
+  if (lastReadUs_ != 0) diagnostics_.loopGapUs.add(nowUs - lastReadUs_);
+  lastReadUs_ = nowUs;
+  const size_t waiting = radar_.update(now);
+  if (waiting > diagnostics_.maxBacklogBytes) diagnostics_.maxBacklogBytes = waiting;
+  if (now - lastDiagnosticsMs_ >= 1000)
+  {
+    lastDiagnosticsMs_ = now;
+    diagnostics_.uartOverflows = radar_.uartOverflows();
+    diagnostics_.uartErrors = radar_.uartErrors();
+    shared_.publishSensing(diagnostics_, uxTaskGetStackHighWaterMark(nullptr));
+  }
 
   const bool due = now - lastPublishMs_ >= kPublishIntervalMs;
   if (due)
@@ -79,15 +91,10 @@ void AppController::update()
   ld2410::SessionReport report;
   if (radar_.sensor().takeReport(report))
   {
-    console_.printSessionReport(report);
-    // Also shown when one read fails, e.g. on older radar firmware.
-    if (report.enteredConfig && report.operations[0] == ld2410::Operation::ReadFirmware)
-    {
-      refreshSensor();
-      console_.printSensorInfo(sensor_);
-    }
+    handleReport(report);
   }
 
+  runRadarRequest(now);
   readSensorInfoWhenNeeded(now);
 
   if (shared_.restartDue(now))
@@ -102,6 +109,14 @@ void AppController::reportChanges(uint32_t nowMs)
 {
   if (sensor_.comm != lastComm_)
   {
+    if (lastComm_ == CommStatus::Online)
+    {
+      // A radar being configured is silent on purpose.
+      if (radar_.sensor().commandBusy())
+        diagnostics_.sensorPausesForCommands++;
+      else
+        diagnostics_.sensorTimeouts++;
+    }
     lastComm_ = sensor_.comm;
     shared_.log(sensor_.online() ? "Sensor online"
                                  : "Sensor offline: presence unavailable");
@@ -148,9 +163,88 @@ void AppController::reportChanges(uint32_t nowMs)
   }
 }
 
+void AppController::handleReport(const ld2410::SessionReport& report)
+{
+  sensorAnswered_ |= report.enteredConfig;
+  shared_.publishTrace(radar_.sensor().trace());
+  refreshSensor();
+  shared_.publishSensors(&sensor_, 1);
+  console_.printSessionReport(report);
+  console_.printTrace(radar_.sensor().trace());
+  // Also shown when one read fails, e.g. on older radar firmware.
+  if (report.enteredConfig)
+  {
+    console_.printSensorInfo(sensor_);
+  }
+
+  using ld2410::Operation;
+  using ld2410::Outcome;
+  const bool single = report.outcomeOf(Operation::SetSingleTarget) == Outcome::Ok;
+  const bool multi = report.outcomeOf(Operation::SetMultiTarget) == Outcome::Ok;
+  if (single || multi)
+  {
+    // Remember only what the sensor accepted.
+    preferredMode_ = single ? ld2410::TrackingMode::Single : ld2410::TrackingMode::Multi;
+    preferenceApplied_ = true;
+    settings::saveTrackingPreference(preferredMode_);
+    shared_.log(single ? "Sensor acknowledged single-target mode"
+                       : "Sensor acknowledged multi-target mode");
+  }
+  if (report.outcomeOf(Operation::ReadTrackingMode) == Outcome::Ok)
+  {
+    shared_.log(sensor_.tracking.confirmed == ld2410::TrackingMode::Multi
+                    ? "Tracking mode read back: multi-target"
+                    : "Tracking mode read back: single target");
+  }
+}
+
+void AppController::runRadarRequest(uint32_t nowMs)
+{
+  const RadarRequest request = shared_.pendingRadar();
+  if (request == RadarRequest::None) return;
+
+  Ld2450Sensor* ld2450 = radar_.ld2450();
+  if (ld2450 == nullptr)
+  {
+    shared_.clearRadarRequest();
+    shared_.log("Tracking commands need an LD2450");
+    return;
+  }
+  bool started = true;
+  switch (request)
+  {
+    case RadarRequest::TrackSingle:
+      started = ld2450->setTrackingMode(ld2410::TrackingMode::Single, nowMs);
+      break;
+    case RadarRequest::TrackMulti:
+      started = ld2450->setTrackingMode(ld2410::TrackingMode::Multi, nowMs);
+      break;
+    case RadarRequest::TrackStatus: started = ld2450->queryStatus(nowMs); break;
+    case RadarRequest::ResetCounts: ld2450->resetTargetCounts(); break;
+    case RadarRequest::None: break;
+  }
+  // A busy sensor keeps the request waiting for the next pass.
+  if (started) shared_.clearRadarRequest();
+}
+
 void AppController::readSensorInfoWhenNeeded(uint32_t nowMs)
 {
-  if (radar_.sensor().infoComplete() || infoAttempts_ >= kMaxAutomaticInfoReads)
+  // Re-apply the user's tracking mode once per start, after the first read.
+  Ld2450Sensor* ld2450 = radar_.ld2450();
+  if (ld2450 != nullptr && !preferenceApplied_ && sensorAnswered_ &&
+      preferredMode_ != ld2410::TrackingMode::Unknown && !ld2450->commandBusy())
+  {
+    if (sensor_.tracking.confirmed == preferredMode_ ||
+        ld2450->setTrackingMode(preferredMode_, nowMs))
+    {
+      preferenceApplied_ = true;
+    }
+  }
+
+  // Once the sensor accepts configuration, repeating unanswered reads is
+  // pointless and interrupts tracking.
+  if (sensorAnswered_ || radar_.sensor().infoComplete() ||
+      infoAttempts_ >= kMaxAutomaticInfoReads)
   {
     return;
   }

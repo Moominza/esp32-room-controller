@@ -10,10 +10,21 @@
 | `test_radar_commands` | Command bytes, replies, timeouts, command spacing | simulated |
 | `test_ld2450` | Tracking frames, signs, resynchronisation, timeout | two frames captured from hardware, others simulated |
 | `test_room` | Presence rules, transform, zones, layout validation, API JSON, no secrets in status, event log, name and Wi-Fi validation | made up |
-| `test_wifi_policy` | Connect, access point, retry, rollover | made up |
+| `test_wifi_policy` | Connect, access point, retry, roaming, rollover | made up |
 | `test_core` | Pin checks, console commands | - |
 
 PC tests say nothing about a physical sensor.
+
+## ESP32-S3 checks (2026-11-30, physical hardware)
+
+| Check | How | Result |
+|---|---|---|
+| Web protection, zones, live data | `scripts/hw_check_web.py` | Passed; zones agreed 40/40 |
+| Firmware update over Wi-Fi | `scripts/ota_upload.py` | Passed |
+| Reliability and recovery | see [RELIABILITY.md](RELIABILITY.md) | No failed status requests |
+| Tracking mode | `TRACK MULTI` | Acknowledged; read-back not answered |
+
+The web checks and the update ran before the access point roaming change.
 
 ## Physical hardware checks (2026-11-30)
 
@@ -44,8 +55,8 @@ controller with made-up data.
 ## Not yet tested on hardware
 
 - Position accuracy against a tape measure, and left/right orientation
-- Two or three simultaneous people
+- Two or three simultaneous people, controlled
 - Unplugging the sensor
-- Setup access point, captive portal, Wi-Fi scan and save, router outage
+- Captive portal pop-up; router outage
 - LD2410C
-- Runs longer than a few minutes
+- Runs longer than about half an hour

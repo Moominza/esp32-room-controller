@@ -11,6 +11,12 @@ namespace room
 {
 namespace
 {
+#if CONFIG_IDF_TARGET_ESP32S3
+constexpr Chip kChip = Chip::Esp32S3;
+#else
+constexpr Chip kChip = Chip::Esp32;
+#endif
+
 const char* targetStateText(const ld2410::Measurement& m)
 {
   switch (m.targetState)
@@ -33,6 +39,10 @@ const char* operationText(ld2410::Operation operation)
     case ld2410::Operation::EngineeringOn: return "engineering on";
     case ld2410::Operation::EngineeringOff: return "engineering off";
     case ld2410::Operation::ReadTrackingMode: return "read tracking mode";
+    case ld2410::Operation::SetSingleTarget: return "set single-target mode";
+    case ld2410::Operation::SetMultiTarget: return "set multi-target mode";
+    case ld2410::Operation::ReadZoneFilter: return "read region filtering";
+    case ld2410::Operation::ReadMac: return "read MAC address";
   }
   return "?";
 }
@@ -74,7 +84,7 @@ void SerialConsole::printPins()
   Serial.println("GPIO configuration:");
   for (size_t i = 0; i < count; i++)
   {
-    const PinIssue issue = checkPin(pins, count, i);
+    const PinIssue issue = checkPin(pins, count, i, kChip);
     if (pins[i].pin < 0)
     {
       Serial.printf("  %-32s not used", pins[i].name);
@@ -159,6 +169,15 @@ void SerialConsole::execute(Command command, uint32_t nowMs, const SensorState& 
     case Command::Gates:
       printGates(sensor);
       break;
+    case Command::TrackSingle:
+      requestTracking(RadarRequest::TrackSingle);
+      break;
+    case Command::TrackMulti:
+      requestTracking(RadarRequest::TrackMulti);
+      break;
+    case Command::TrackStatus:
+      requestTracking(RadarRequest::TrackStatus);
+      break;
     case Command::Raw:
       Serial.println("[radar] capturing received bytes...");
       radar_.startRawCapture(nowMs);
@@ -181,7 +200,8 @@ void SerialConsole::execute(Command command, uint32_t nowMs, const SensorState& 
       char key[kSetupKeySize];
       if (settings::readSetupKey(key))
       {
-        Serial.printf("Setup key (setup Wi-Fi password and web \"admin\" password): %s\n", key);
+        Serial.printf("Setup key (web \"admin\" password): %s\n", key);
+        Serial.printf("Setup hotspot password: %s\n", board::kSetupApPassword);
       }
       else
       {
@@ -203,6 +223,22 @@ void SerialConsole::execute(Command command, uint32_t nowMs, const SensorState& 
     case Command::Unknown:
       Serial.println("Unknown command. Type HELP.");
       break;
+  }
+}
+
+void SerialConsole::requestTracking(RadarRequest request)
+{
+  if (radar_.ld2450() == nullptr)
+  {
+    Serial.println("Tracking modes exist only on the LD2450");
+  }
+  else if (shared_.requestRadar(request))
+  {
+    Serial.println("[radar] tracking command queued");
+  }
+  else
+  {
+    Serial.println("[radar] another command is waiting, try again");
   }
 }
 
@@ -233,12 +269,15 @@ void SerialConsole::printHelp()
   Serial.println("  CONFIG           pin configuration; re-read sensor information");
   Serial.println("  SENSOR [model]   show or set the sensor type (LD2450, LD2410C)");
   Serial.println("  ZONES            room layout, target positions and zone states (LD2450)");
+  Serial.println("  TRACK SINGLE     select single-target tracking and read it back (LD2450)");
+  Serial.println("  TRACK MULTI      select multi-target tracking and read it back (LD2450)");
+  Serial.println("  TRACK STATUS     query mode, firmware and region filtering (LD2450)");
   Serial.println("  ENGINEERING ON   report per-gate energies (LD2410C)");
   Serial.println("  ENGINEERING OFF  return to basic reporting (LD2410C)");
   Serial.println("  GATES            per-gate energies and sensitivities (LD2410C)");
   Serial.println("  RAW              hex dump of bytes received from the radar");
   Serial.println("  WIFI             Wi-Fi status and dashboard address");
-  Serial.println("  KEY              show the setup key / web password");
+  Serial.println("  KEY              show the web password and hotspot password");
   Serial.println("  MQTT             MQTT status (not part of this version)");
   Serial.println("  RESTART          restart the ESP32");
 }
@@ -270,7 +309,8 @@ void SerialConsole::printWifi()
   Serial.println();
   if (net.apOpen)
   {
-    Serial.printf("Setup network: %s, http://%s/ (KEY shows the password)\n", net.apSsid, net.apIp);
+    Serial.printf("Setup network: %s, password %s, http://%s/\n", net.apSsid,
+                  board::kSetupApPassword, net.apIp);
   }
 }
 
@@ -286,10 +326,15 @@ void SerialConsole::printRadar(uint32_t nowMs, const SensorState& sensor)
       for (uint8_t i = 0; i < ld2450::kMaxTargets; i++)
       {
         const ld2450::Target& t = sensor.ld2450.targets[i];
-        if (!t.present) continue;
-        Serial.printf("  T%u: x %d mm, y %d mm, distance %u mm, angle %.0f deg, speed %d cm/s\n",
-                      i + 1, t.xMm, t.yMm, ld2450::distanceMm(t), ld2450::angleDegrees(t),
-                      t.speedCmS);
+        char hex[3 * ld2450::kSlotSize];
+        formatHex(sensor.ld2450.raw[i], ld2450::kSlotSize, hex, sizeof(hex));
+        if (!t.present)
+        {
+          Serial.printf("  slot %u [%s] empty\n", i + 1, hex);
+          continue;
+        }
+        Serial.printf("  slot %u [%s] x %d mm, y %d mm, distance %u mm, speed %d cm/s\n", i + 1,
+                      hex, t.xMm, t.yMm, ld2450::distanceMm(t), t.speedCmS);
       }
     }
     else
@@ -336,12 +381,34 @@ void SerialConsole::printSensorInfo(const SensorState& sensor)
 
   if (sensor.info.model == SensorModel::Ld2450)
   {
-    switch (sensor.trackingMode)
+    const TrackingStatus& t = sensor.tracking;
+    const auto mode = [](ld2410::TrackingMode value) {
+      return value == ld2410::TrackingMode::Single  ? "single target"
+             : value == ld2410::TrackingMode::Multi ? "multi-target"
+                                                    : "unknown";
+    };
+    Serial.printf("Tracking mode (read back): %s\n", mode(t.confirmed));
+    Serial.printf("  requested: %s, set command: %s, mode query: %s\n", mode(t.requested),
+                  outcomeName(t.setOutcome), outcomeName(t.queryOutcome));
+    if (t.zoneFilter.valid)
     {
-      case ld2410::TrackingMode::Single: Serial.println("Tracking mode: single target"); break;
-      case ld2410::TrackingMode::Multi: Serial.println("Tracking mode: multiple targets"); break;
-      case ld2410::TrackingMode::Unknown: Serial.println("Tracking mode: not read"); break;
+      Serial.printf("Sensor region filtering: type %u (%s)\n", t.zoneFilter.type,
+                    t.zoneFilter.type == 0 ? "off" : "ACTIVE");
+      for (int r = 0; r < 3; r++)
+      {
+        const int16_t* v = t.zoneFilter.regions[r];
+        Serial.printf("  region %d: (%d,%d) (%d,%d)\n", r + 1, v[0], v[1], v[2], v[3]);
+      }
     }
+    else
+    {
+      Serial.printf("Sensor region filtering: unknown (query: %s)\n", outcomeName(t.zoneOutcome));
+    }
+    Serial.printf("Frames with 0/1/2/3 targets: %lu / %lu / %lu / %lu\n",
+                  static_cast<unsigned long>(sensor.framesWithTargets[0]),
+                  static_cast<unsigned long>(sensor.framesWithTargets[1]),
+                  static_cast<unsigned long>(sensor.framesWithTargets[2]),
+                  static_cast<unsigned long>(sensor.framesWithTargets[3]));
     return;
   }
 
@@ -483,11 +550,24 @@ void SerialConsole::printSessionReport(const ld2410::SessionReport& report)
   for (size_t i = 0; i < report.operationCount; i++)
   {
     Serial.printf("[radar] %s: %s\n", operationText(report.operations[i]),
-                  report.succeeded[i] ? "OK" : "FAILED");
+                  outcomeName(report.outcomes[i]));
   }
   if (!report.exitedConfig)
   {
     Serial.println("[radar] WARNING: sensor did not confirm leaving configuration mode");
+  }
+}
+
+void SerialConsole::printTrace(const ld2410::Trace& trace)
+{
+  Serial.println("[radar] command session bytes:");
+  for (size_t i = 0; i < trace.size(); i++)
+  {
+    const ld2410::TraceEntry& entry = trace.at(i);
+    char hex[3 * ld2410::kTraceBytes + 1];
+    formatHex(entry.data, entry.length, hex, sizeof(hex));
+    Serial.printf("  +%5lu ms %s %s%s\n", static_cast<unsigned long>(entry.ms - trace.at(0).ms),
+                  entry.transmit ? "TX" : "RX", hex, entry.truncated ? " ..." : "");
   }
 }
 

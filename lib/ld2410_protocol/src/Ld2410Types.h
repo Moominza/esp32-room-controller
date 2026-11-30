@@ -77,4 +77,22 @@ enum class TrackingMode : uint8_t
   Single,
   Multi
 };
+
+// What became of one command.
+enum class Outcome : uint8_t
+{
+  NotRun,    // never sent, or still waiting
+  Ok,        // acknowledged with success
+  Refused,   // acknowledged with a failure status
+  BadReply,  // acknowledged, but the data could not be decoded
+  NoReply
+};
+
+// LD2450 sensor-side region filtering (read only here).
+struct ZoneFilter
+{
+  bool valid = false;
+  uint16_t type = 0;           // 0 off, 1 detect only inside, 2 ignore inside
+  int16_t regions[3][4] = {};  // x1, y1, x2, y2 in mm; all zero = unused
+};
 }  // namespace ld2410

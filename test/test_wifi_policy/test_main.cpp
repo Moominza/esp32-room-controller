@@ -2,6 +2,8 @@
 
 #include <unity.h>
 
+#include <vector>
+
 #include "WifiPolicy.h"
 
 using room::WifiAction;
@@ -27,6 +29,7 @@ Counts run(WifiPolicy& policy, bool creds, bool up, uint8_t clients, uint32_t fr
       case WifiAction::BeginStation: counts.begin++; break;
       case WifiAction::StartAccessPoint: counts.start++; break;
       case WifiAction::StopAccessPoint: counts.stop++; break;
+      case WifiAction::LookForBetter:
       case WifiAction::None: break;
     }
   }
@@ -98,6 +101,53 @@ void test_lost_link_is_retried_and_ap_reopens()
   TEST_ASSERT_EQUAL(1, c.begin);
 }
 
+// Times at which a look for a better access point is requested.
+std::vector<uint32_t> looks(WifiPolicy& policy, int rssi, uint32_t from, uint32_t ms)
+{
+  std::vector<uint32_t> times;
+  for (uint32_t i = 0; i <= ms; i += 100)
+  {
+    if (policy.update(true, true, 0, from + i, rssi) == WifiAction::LookForBetter)
+    {
+      times.push_back(i);
+    }
+  }
+  return times;
+}
+
+void test_good_or_unknown_signal_never_looks_elsewhere()
+{
+  WifiPolicy policy;
+  policy.update(true, false, 0, 0);
+  TEST_ASSERT_EQUAL(0, looks(policy, -55, 100, 600000).size());
+  TEST_ASSERT_EQUAL(0, looks(policy, 0, 700000, 600000).size());
+  TEST_ASSERT_EQUAL(0, looks(policy, -66, 1400000, 600000).size());  // between the limits
+}
+
+void test_weak_signal_looks_with_growing_intervals()
+{
+  WifiPolicy policy;
+  policy.update(true, false, 0, 0);
+  const std::vector<uint32_t> t = looks(policy, -81, 100, 500000);
+  TEST_ASSERT_EQUAL(4, t.size());
+  TEST_ASSERT_EQUAL(15000, t[0]);
+  TEST_ASSERT_EQUAL(75000, t[1]);   // 60 s later
+  TEST_ASSERT_EQUAL(195000, t[2]);  // 120 s
+  TEST_ASSERT_EQUAL(435000, t[3]);  // 240 s
+}
+
+void test_good_signal_resets_the_roaming_interval()
+{
+  WifiPolicy policy;
+  policy.update(true, false, 0, 0);
+  looks(policy, -81, 100, 200000);
+  looks(policy, -55, 200200, 1000);
+  const std::vector<uint32_t> t = looks(policy, -81, 202000, 90000);
+  TEST_ASSERT_EQUAL(2, t.size());
+  TEST_ASSERT_EQUAL(15000, t[0]);
+  TEST_ASSERT_EQUAL(75000, t[1]);
+}
+
 void test_works_across_millis_rollover()
 {
   WifiPolicy policy;
@@ -116,6 +166,9 @@ int main(int, char**)
   RUN_TEST(test_no_retry_while_someone_uses_the_ap);
   RUN_TEST(test_ap_closes_a_while_after_connecting);
   RUN_TEST(test_lost_link_is_retried_and_ap_reopens);
+  RUN_TEST(test_good_or_unknown_signal_never_looks_elsewhere);
+  RUN_TEST(test_weak_signal_looks_with_growing_intervals);
+  RUN_TEST(test_good_signal_resets_the_roaming_interval);
   RUN_TEST(test_works_across_millis_rollover);
   return UNITY_END();
 }

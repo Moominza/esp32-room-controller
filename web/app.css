@@ -40,6 +40,11 @@ td:first-child{color:#aebdcc}
 .val{font-weight:bold;text-align:right;color:#dbefff;font-variant-numeric:tabular-nums}
 .num{text-align:right;font-variant-numeric:tabular-nums}
 th.narrow{width:110px}
+a{color:var(--copper-soft)}
+.scroll{overflow-x:auto}
+.scroll table{min-width:620px}
+.hex{font-family:Consolas,monospace;font-size:13px}
+table.slots th{width:11%}table.slots th.raw{width:34%}
 .tone-ok{color:#7be0a0!important}.tone-warn{color:#f6c85f!important}.tone-bad{color:#ff8a96!important}.tone-idle{color:var(--muted)!important}
 label{display:block;margin-top:10px;font-weight:bold}
 label.check{font-weight:normal;display:flex;gap:8px;align-items:center}

@@ -15,6 +15,7 @@ namespace ld2450
 {
 constexpr uint8_t kMaxTargets = 3;
 constexpr size_t kFrameSize = 30;
+constexpr size_t kSlotSize = 8;
 
 struct Target
 {
@@ -28,6 +29,10 @@ struct Target
 struct Frame
 {
   Target targets[kMaxTargets];
+  uint8_t raw[kMaxTargets][kSlotSize] = {};  // the three slots as received
+
+  // True if any byte of the slot is non-zero, whether or not it is a target.
+  bool slotOccupied(uint8_t slot) const;
 
   uint8_t targetCount() const;
   bool anyMoving() const;      // a target with non-zero speed
@@ -61,6 +66,12 @@ public:
   uint32_t bytesReceived() const { return bytes_; }
   uint32_t validFrames() const { return validFrames_; }
   uint32_t invalidFrames() const { return invalidFrames_; }
+  // Valid frames that carried 0, 1, 2 or 3 targets, since the last reset.
+  uint32_t framesWithTargets(uint8_t count) const
+  {
+    return count <= kMaxTargets ? byCount_[count] : 0;
+  }
+  void resetTargetCounts();
 
 private:
   uint8_t buffer_[kFrameSize] = {};
@@ -71,6 +82,7 @@ private:
   uint32_t bytes_ = 0;
   uint32_t validFrames_ = 0;
   uint32_t invalidFrames_ = 0;
+  uint32_t byCount_[kMaxTargets + 1] = {};
   bool online_ = false;
 
   void resynchronise();

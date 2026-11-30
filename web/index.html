@@ -10,6 +10,7 @@
 </head>
 <body>
 <div class="shell">
+  <div class="banner active" id="loadingBanner">Loading the dashboard. If this message stays, reload the page.</div>
   <div class="topbar">
     <div class="brand">
       <img class="brand-logo" alt="Celtic Munne logo" src="/logo.png">
@@ -22,11 +23,15 @@
     </div>
   </div>
 
-  <div class="banner bad" id="lostBanner" role="alert">Connection to the controller lost. All readings are unavailable.</div>
-  <div class="banner" id="setupBanner">Setup mode: connect this controller to your Wi-Fi on the Network page.</div>
+  <div class="banner bad" id="lostBanner" role="alert"></div>
+  <div class="banner" id="slowBanner" role="status"></div>
+  <div class="banner bad" id="radarBanner" role="status">Radar unavailable: the controller answers, but is receiving no radar data.</div>
+  <div class="banner" id="setupBanner">Setup mode: choose your Wi-Fi on the Network page.</div>
 
   <div class="top-statusbar">
     <span class="top-status-title">Controller</span>
+    <span class="top-status-item"><span class="top-status-label">Link</span><span class="top-status-value" id="topLink">--</span></span>
+    <span class="top-status-item"><span class="top-status-label">Last update</span><span class="top-status-value" id="topAge">--</span></span>
     <span class="top-status-item"><span class="top-status-label">Presence</span><span class="top-status-value" id="topPresence">--</span></span>
     <span class="top-status-item"><span class="top-status-label">Sensors online</span><span class="top-status-value" id="topSensors">--</span></span>
     <span class="top-status-item"><span class="top-status-label">Wi-Fi</span><span class="top-status-value" id="topWifi">--</span></span>
@@ -39,6 +44,7 @@
     <button class="tab" type="button" data-tab="sensors">Presence Sensors</button>
     <button class="tab" type="button" data-tab="calibration">Calibration</button>
     <button class="tab" type="button" data-tab="network">Network</button>
+    <button class="tab" type="button" data-tab="radar">Radar Diagnostics</button>
     <button class="tab" type="button" data-tab="diagnostics">System Diagnostics</button>
   </nav>
 
@@ -130,6 +136,24 @@
 
   <section class="tabpage" data-tab="calibration">
     <div class="card hidden" id="noCalibration">Room and zone calibration applies to tracking sensors (LD2450). LD2410C gate calibration is not yet available.</div>
+    <div class="card" id="trackingCard">
+      <h2>Tracking mode</h2>
+      <div class="value-large" id="trackingConfirmed">--</div>
+      <div class="muted" id="trackingNote"></div>
+      <table><tbody id="trackingRows"></tbody></table>
+      <div class="auth-note muted">Sign in to change settings. <button type="button" class="signin">Sign in</button></div>
+      <form id="trackingForm">
+        <fieldset class="protected" disabled>
+          <label>Mode to select
+            <select name="mode"><option value="multi">Multiple targets (up to three)</option><option value="single">Single target</option></select>
+          </label>
+          <button type="submit">Apply to sensor</button>
+          <button type="button" class="radar-query">Read from sensor</button>
+          <div class="muted">Both pause tracking for about two seconds. A mode counts as confirmed only when the sensor reports it back.</div>
+        </fieldset>
+        <div class="message" role="status"></div>
+      </form>
+    </div>
     <div class="livegrid" id="calibrationContent">
       <div class="card">
         <h2>Preview</h2>
@@ -163,6 +187,63 @@
           </fieldset>
           <div class="message" role="status"></div>
         </form>
+      </div>
+    </div>
+  </section>
+
+  <section class="tabpage" data-tab="radar">
+    <div class="card hidden" id="noRadarDetail">Radar diagnostics need an LD2450.</div>
+    <div id="radarContent">
+      <div class="card">
+        <h2>Raw target slots</h2>
+        <div class="muted" id="slotSummary">--</div>
+        <div class="scroll">
+          <table class="slots">
+            <thead><tr><th>Slot</th><th>State</th><th class="raw">Raw bytes (x, y, speed, resolution)</th><th class="num">X mm</th><th class="num">Y mm</th><th class="num">cm/s</th><th class="num">Res mm</th></tr></thead>
+            <tbody id="slotRows"></tbody>
+          </table>
+        </div>
+      </div>
+      <div class="card-grid">
+        <div class="card">
+          <h2>Targets per frame</h2>
+          <table><tbody id="countRows"></tbody></table>
+          <form id="countForm">
+            <fieldset class="protected" disabled><button type="submit">Reset counts</button></fieldset>
+            <div class="message" role="status"></div>
+          </form>
+        </div>
+        <div class="card">
+          <h2>Sensor-side region filtering</h2>
+          <div class="value-large" id="filterState">--</div>
+          <div class="muted" id="filterNote"></div>
+        </div>
+        <div class="card">
+          <h2>Raw recording</h2>
+          <div class="muted">Records every byte from the radar on the controller, about 90 seconds.</div>
+          <table><tbody id="captureRows"></tbody></table>
+          <div class="auth-note muted">Sign in to record. <button type="button" class="signin">Sign in</button></div>
+          <form id="captureForm">
+            <fieldset class="protected" disabled>
+              <button type="button" id="captureStart">Start recording</button>
+              <button type="button" id="captureStop">Stop</button>
+            </fieldset>
+            <div class="message" role="status"></div>
+          </form>
+          <button type="button" id="captureLink">Download last recording</button>
+          <div class="message" id="downloadMessage" role="status"></div>
+        </div>
+      </div>
+      <div class="card">
+        <h2>Last command session</h2>
+        <div class="muted">Every command sent to the sensor and everything it returned. A command with no reply bytes after it was not answered.</div>
+        <form id="queryForm">
+          <fieldset class="protected" disabled><button type="button" class="radar-query">Read from sensor</button></fieldset>
+          <div class="message" role="status"></div>
+        </form>
+        <div class="scroll">
+          <table><thead><tr><th class="narrow">Time</th><th class="narrow">Direction</th><th>Bytes</th></tr></thead><tbody id="traceRows"></tbody></table>
+        </div>
       </div>
     </div>
   </section>
@@ -211,6 +292,27 @@
       <div class="card"><h2>System</h2><table><tbody id="systemRows"></tbody></table></div>
       <div class="card"><h2>Sensor communication</h2><div id="commDiagnostics"></div></div>
     </div>
+    <div class="card-grid">
+      <div class="card"><h2>This browser's connection</h2><table><tbody id="browserRows"></tbody></table></div>
+      <div class="card"><h2>Web server</h2><table><tbody id="webRows"></tbody></table></div>
+      <div class="card"><h2>Wi-Fi link</h2><table><tbody id="wifiRows"></tbody></table></div>
+      <div class="card"><h2>Memory and tasks</h2><table><tbody id="memoryRows"></tbody></table></div>
+      <div class="card"><h2>Radar processing</h2><table><tbody id="processingRows"></tbody></table></div>
+      <div class="card">
+        <h2>Signal strength history</h2>
+        <canvas class="chart" id="rssiChart" aria-label="Wi-Fi signal strength over the last 30 minutes"></canvas>
+        <table><thead><tr><th>Time</th><th>Wi-Fi disconnect reason</th></tr></thead><tbody id="reasonRows"></tbody></table>
+        <button type="button" id="exportCsv">Export diagnostics (CSV)</button>
+        <div class="auth-note muted">Sign in for the power-saving comparison. <button type="button" class="signin">Sign in</button></div>
+        <form id="powerForm">
+          <fieldset class="protected" disabled>
+            <button type="button" id="powerOff">Power saving off (normal)</button>
+            <button type="button" id="powerOn">Power saving on (test)</button>
+          </fieldset>
+          <div class="message" role="status"></div>
+        </form>
+      </div>
+    </div>
     <div class="card">
       <h2>Firmware update</h2>
       <div class="auth-note muted">Sign in to install firmware. <button type="button" class="signin">Sign in</button></div>
@@ -222,7 +324,7 @@
         <div class="message" role="status"></div>
       </form>
     </div>
-    <div class="card"><h2>Event log</h2><table><thead><tr><th class="narrow">Uptime</th><th>Event</th></tr></thead><tbody id="eventRows"></tbody></table></div>
+    <div class="card"><h2>Event log</h2><table><thead><tr><th class="narrow">Time</th><th class="narrow">Uptime</th><th>Event</th></tr></thead><tbody id="eventRows"></tbody></table></div>
   </section>
 </div>
 </body>

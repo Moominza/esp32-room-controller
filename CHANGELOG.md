@@ -2,6 +2,38 @@
 
 Versions follow [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Added
+
+- ESP32-S3 (16 MB) support and default build environment.
+- LD2450 single/multi-target commands (`TRACK`, Calibration page) that report a
+  mode only when the module confirms it; raw target slots, frame recording and
+  command trace on a Radar Diagnostics page.
+- Connection diagnostics with CSV export; dashboard states for slow, lost and
+  radar unavailable, with the age of the data.
+- Moving to a much stronger access point of the same network when the signal
+  stays weak.
+- Sign-in free Wi-Fi setup until the first successful connection; setup hotspot
+  password `12345678`.
+- Reliability, browser load and capture scripts.
+- Research: [Paradox MG5050 integration](docs/paradox-integration.md).
+
+### Changed
+
+- Page files are served compressed; replies that stall are abandoned.
+- Wi-Fi power saving is off; the strongest access point is chosen at start.
+
+### Fixed
+
+- A weak link could truncate page files and block the web server.
+- The browser load test measured hidden pages, which poll far less often.
+
+### Known issues
+
+- Multi-target tracking is not verified with a controlled two-person test.
+- One task watchdog reset after saving Wi-Fi from the web page; cause unknown.
+
 ## [0.2.0-alpha] - 2026-11-30
 
 ### Added

@@ -58,6 +58,21 @@ struct SensorStats
   uint32_t ackFrames = 0;
 };
 
+// LD2450 tracking-mode configuration. "confirmed" comes only from reading the
+// mode back from the sensor, never from having sent a command.
+struct TrackingStatus
+{
+  ld2410::TrackingMode requested = ld2410::TrackingMode::Unknown;
+  ld2410::Outcome setOutcome = ld2410::Outcome::NotRun;
+  ld2410::Outcome queryOutcome = ld2410::Outcome::NotRun;
+  ld2410::Outcome firmwareOutcome = ld2410::Outcome::NotRun;
+  ld2410::Outcome zoneOutcome = ld2410::Outcome::NotRun;
+  ld2410::TrackingMode confirmed = ld2410::TrackingMode::Unknown;
+  uint32_t confirmedMs = 0;
+  ld2410::ZoneFilter zoneFilter;
+  bool busy = false;  // a configuration session is running
+};
+
 struct SensorState
 {
   SensorInfo info;
@@ -75,7 +90,8 @@ struct SensorState
 
   // Valid when info.model == Ld2450 and comm == Online.
   ld2450::Frame ld2450;
-  ld2410::TrackingMode trackingMode = ld2410::TrackingMode::Unknown;
+  TrackingStatus tracking;
+  uint32_t framesWithTargets[ld2450::kMaxTargets + 1] = {};
 
   bool online() const { return comm == CommStatus::Online; }
   Presence presence() const;

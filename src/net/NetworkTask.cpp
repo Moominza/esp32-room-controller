@@ -9,7 +9,6 @@ namespace room
 {
 namespace
 {
-constexpr uint32_t kStackBytes = 12288;
 constexpr UBaseType_t kPriority = 1;
 constexpr BaseType_t kCore = 0;
 
@@ -31,7 +30,7 @@ void run(void* parameter)
 
 bool startNetworkTask(SharedState& shared)
 {
-  return xTaskCreatePinnedToCore(run, "room-net", kStackBytes, &shared, kPriority, nullptr,
+  return xTaskCreatePinnedToCore(run, "room-net", kNetworkStackBytes, &shared, kPriority, nullptr,
                                  kCore) == pdPASS;
 }
 }  // namespace room

@@ -9,6 +9,7 @@
 #include <string>
 
 #include "EventLog.h"
+#include "Ld2410Trace.h"
 #include "RoomLayout.h"
 #include "SensorModel.h"
 
@@ -24,6 +25,7 @@ struct NetworkStatus
   char apIp[16] = "";
   bool connected = false;
   bool apOpen = false;
+  bool openSetup = false;  // Wi-Fi setup over the hotspot needs no sign-in
   bool hasCredentials = false;
   int rssi = 0;
   uint8_t apClients = 0;
@@ -40,6 +42,10 @@ struct DeviceStatus
   uint32_t minFreeHeap = 0;
 };
 
+const char* outcomeName(ld2410::Outcome outcome);
+// "AA BB CC"; truncates to fit.
+void formatHex(const uint8_t* data, size_t length, char* out, size_t size);
+std::string traceJson(const ld2410::Trace& trace);
 std::string statusJson(const DeviceStatus& device, const NetworkStatus& network,
                        const SensorState* sensors, size_t sensorCount, const RoomLayout& layout,
                        uint32_t layoutRevision, uint32_t nowMs);

@@ -16,14 +16,87 @@ void addEnergies(JsonArray out, const uint8_t* values, uint8_t count)
   }
 }
 
-void addTracking(JsonObject out, const SensorState& sensor, const RoomLayout& layout)
+void addMode(JsonObject out, const char* key, ld2410::TrackingMode mode)
 {
-  switch (sensor.trackingMode)
+  if (mode == ld2410::TrackingMode::Unknown)
   {
-    case ld2410::TrackingMode::Single: out["mode"] = "single"; break;
-    case ld2410::TrackingMode::Multi: out["mode"] = "multi"; break;
-    case ld2410::TrackingMode::Unknown: out["mode"] = nullptr; break;
+    out[key] = nullptr;
   }
+  else
+  {
+    out[key] = mode == ld2410::TrackingMode::Single ? "single" : "multi";
+  }
+}
+
+void addConfiguration(JsonObject out, const SensorState& sensor, uint32_t nowMs)
+{
+  const TrackingStatus& t = sensor.tracking;
+  addMode(out, "mode", t.confirmed);  // read back from the sensor only
+  JsonObject config = out["config"].to<JsonObject>();
+  addMode(config, "requested", t.requested);
+  config["setResult"] = outcomeName(t.setOutcome);
+  config["queryResult"] = outcomeName(t.queryOutcome);
+  config["firmwareResult"] = outcomeName(t.firmwareOutcome);
+  config["busy"] = t.busy;
+  if (t.confirmed == ld2410::TrackingMode::Unknown)
+  {
+    config["confirmedAgeS"] = nullptr;
+  }
+  else
+  {
+    config["confirmedAgeS"] = (nowMs - t.confirmedMs) / 1000;
+  }
+  JsonObject filter = out["sensorFilter"].to<JsonObject>();
+  filter["queryResult"] = outcomeName(t.zoneOutcome);
+  if (!t.zoneFilter.valid)
+  {
+    filter["type"] = nullptr;
+    return;
+  }
+  filter["type"] = t.zoneFilter.type;
+  JsonArray regions = filter["regions"].to<JsonArray>();
+  for (const auto& region : t.zoneFilter.regions)
+  {
+    JsonArray values = regions.add<JsonArray>();
+    for (int16_t value : region) values.add(value);
+  }
+}
+
+// The three slots exactly as the sensor sent them.
+void addSlots(JsonObject out, const SensorState& sensor)
+{
+  JsonArray counts = out["framesWithTargets"].to<JsonArray>();
+  for (uint32_t count : sensor.framesWithTargets) counts.add(count);
+  out["frame"] = sensor.stats.validFrames;
+  if (!sensor.online())
+  {
+    out["slots"] = nullptr;
+    return;
+  }
+  JsonArray slots = out["slots"].to<JsonArray>();
+  for (uint8_t i = 0; i < ld2450::kMaxTargets; i++)
+  {
+    char hex[3 * ld2450::kSlotSize] = "";
+    formatHex(sensor.ld2450.raw[i], ld2450::kSlotSize, hex, sizeof(hex));
+    const ld2450::Target& t = sensor.ld2450.targets[i];
+    JsonObject slot = slots.add<JsonObject>();
+    slot["slot"] = i + 1;
+    slot["raw"] = hex;
+    slot["occupied"] = sensor.ld2450.slotOccupied(i);
+    slot["valid"] = t.present;
+    if (!t.present) continue;
+    slot["x"] = t.xMm;
+    slot["y"] = t.yMm;
+    slot["speed"] = t.speedCmS;
+    slot["resolution"] = t.resolutionMm;
+  }
+}
+
+void addTracking(JsonObject out, const SensorState& sensor, const RoomLayout& layout,
+                 uint32_t nowMs)
+{
+  addConfiguration(out, sensor, nowMs);
+  addSlots(out, sensor);
 
   if (!sensor.online())
   {
@@ -168,7 +241,10 @@ void addSensor(JsonObject out, const SensorState& sensor, const RoomLayout& layo
   stats["invalidFrames"] = sensor.stats.invalidFrames;
   stats["ackFrames"] = sensor.stats.ackFrames;
 
-  if (capabilities.tracking) addTracking(out["tracking"].to<JsonObject>(), sensor, layout);
+  if (capabilities.tracking)
+  {
+    addTracking(out["tracking"].to<JsonObject>(), sensor, layout, nowMs);
+  }
   if (capabilities.distanceGates) addGates(out["gates"].to<JsonObject>(), sensor);
 }
 
@@ -185,6 +261,50 @@ bool readInt(JsonVariantConst value, int32_t& out)
   return true;
 }
 }  // namespace
+
+const char* outcomeName(ld2410::Outcome outcome)
+{
+  switch (outcome)
+  {
+    case ld2410::Outcome::NotRun: return "not_run";
+    case ld2410::Outcome::Ok: return "ok";
+    case ld2410::Outcome::Refused: return "refused";
+    case ld2410::Outcome::BadReply: return "bad_reply";
+    case ld2410::Outcome::NoReply: return "no_reply";
+  }
+  return "not_run";
+}
+
+void formatHex(const uint8_t* data, size_t length, char* out, size_t size)
+{
+  if (size == 0) return;
+  out[0] = '\0';
+  size_t used = 0;
+  for (size_t i = 0; i < length && used + (i == 0 ? 3 : 4) <= size; i++)
+  {
+    used += snprintf(out + used, size - used, i == 0 ? "%02X" : " %02X", data[i]);
+  }
+}
+
+std::string traceJson(const ld2410::Trace& trace)
+{
+  JsonDocument doc;
+  JsonArray list = doc["trace"].to<JsonArray>();
+  for (size_t i = 0; i < trace.size(); i++)
+  {
+    const ld2410::TraceEntry& entry = trace.at(i);
+    char hex[3 * ld2410::kTraceBytes + 1];
+    formatHex(entry.data, entry.length, hex, sizeof(hex));
+    JsonObject item = list.add<JsonObject>();
+    item["ms"] = entry.ms;
+    item["direction"] = entry.transmit ? "TX" : "RX";
+    item["bytes"] = hex;
+    item["truncated"] = entry.truncated;
+  }
+  std::string out;
+  serializeJson(doc, out);
+  return out;
+}
 
 std::string statusJson(const DeviceStatus& device, const NetworkStatus& network,
                        const SensorState* sensors, size_t sensorCount, const RoomLayout& layout,
@@ -214,6 +334,7 @@ std::string statusJson(const DeviceStatus& device, const NetworkStatus& network,
     n["rssi"] = nullptr;
   }
   n["apOpen"] = network.apOpen;
+  n["openSetup"] = network.openSetup;
   n["apSsid"] = network.apSsid;
   n["apIp"] = network.apIp;
   n["apClients"] = network.apClients;

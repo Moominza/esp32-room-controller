@@ -2,7 +2,33 @@
 
 namespace room
 {
-WifiAction WifiPolicy::update(bool hasCredentials, bool linkUp, uint8_t apClients, uint32_t nowMs)
+WifiAction WifiPolicy::considerRoaming(int rssi, uint32_t nowMs)
+{
+  if (rssi >= kGoodRssi && rssi < 0)
+  {
+    weak_ = false;
+    looked_ = false;  // a later weak spell starts with the short interval
+    return WifiAction::None;
+  }
+  if (rssi >= 0 || rssi > kWeakRssi) return WifiAction::None;
+  if (!weak_)
+  {
+    weak_ = true;
+    weakSinceMs_ = nowMs;
+  }
+  if (nowMs - weakSinceMs_ < timing_.weakDelayMs) return WifiAction::None;
+  if (looked_ && nowMs - lookedMs_ < lookWaitMs_) return WifiAction::None;
+
+  lookWaitMs_ = !looked_ ? timing_.lookIntervalMs
+                : lookWaitMs_ >= timing_.maxLookIntervalMs / 2 ? timing_.maxLookIntervalMs
+                                                               : lookWaitMs_ * 2;
+  looked_ = true;
+  lookedMs_ = nowMs;
+  return WifiAction::LookForBetter;
+}
+
+WifiAction WifiPolicy::update(bool hasCredentials, bool linkUp, uint8_t apClients, uint32_t nowMs,
+                              int rssi)
 {
   if (!started_)
   {
@@ -34,9 +60,10 @@ WifiAction WifiPolicy::update(bool hasCredentials, bool linkUp, uint8_t apClient
       apOpen_ = false;
       return WifiAction::StopAccessPoint;
     }
-    return WifiAction::None;
+    return apOpen_ ? WifiAction::None : considerRoaming(rssi, nowMs);
   }
 
+  weak_ = false;
   if (wasUp_)
   {
     // Link just dropped. The Wi-Fi stack reconnects by itself first.

@@ -187,6 +187,33 @@ bool decodeTrackingMode(const Ack& ack, TrackingMode& out)
   return true;
 }
 
+// type (2), then three regions of x1, y1, x2, y2 as two's complement int16
+// (unlike target coordinates, which are sign-magnitude).
+bool decodeZoneFilter(const Ack& ack, ZoneFilter& out)
+{
+  if (ack.command != kCmdReadZoneFilter || ack.status != 0 || ack.length < 26)
+  {
+    return false;
+  }
+  ZoneFilter filter;
+  filter.type = read16(ack.data);
+  if (filter.type > 2)
+  {
+    return false;
+  }
+  for (int region = 0; region < 3; region++)
+  {
+    for (int value = 0; value < 4; value++)
+    {
+      filter.regions[region][value] =
+          static_cast<int16_t>(read16(ack.data + 2 + region * 8 + value * 2));
+    }
+  }
+  filter.valid = true;
+  out = filter;
+  return true;
+}
+
 size_t buildCommand(uint16_t command, const uint8_t* value, size_t valueLength,
                     uint8_t* out, size_t capacity)
 {

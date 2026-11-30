@@ -23,6 +23,7 @@ public:
   void printLinkHint(const SensorState& sensor);
   void printSensorInfo(const SensorState& sensor);
   void printSessionReport(const ld2410::SessionReport& report);
+  void printTrace(const ld2410::Trace& trace);
 
 private:
   RadarManager& radar_;
@@ -39,5 +40,6 @@ private:
   void printWifi();
   void printRaw(const uint8_t* data, size_t length);
   void selectSensor(SensorModel model);
+  void requestTracking(RadarRequest request);
 };
 }  // namespace room

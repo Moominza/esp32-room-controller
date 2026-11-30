@@ -26,7 +26,7 @@ public:
   }
 
   void begin();
-  void update() { server_.handleClient(); }
+  void update();
 
 private:
   // A dedicated handler, because WebServer::on() with an upload callback also
@@ -58,12 +58,22 @@ private:
   WifiManager& wifi_;
   UpdateHandler updateHandler_;
 
+  bool served_ = false;  // the current handleClient() call sent a reply
+  uint32_t lastSystemSampleMs_ = 0;
+  uint32_t minLargestBlock_ = 0;
+  void handleDiagnostics();
+  void noteReply();
+
   void securityHeaders();
-  void sendAsset(const char* type, const uint8_t* start, size_t length);
+  void sendAsset(const char* type, const uint8_t* start, const uint8_t* end, bool gzipped);
   void sendJson(int code, const std::string& body);
   void sendResult(int code, const char* message);
   bool requireAdmin();
   bool requireChange();  // admin + request header
+  // As above, but first-time setup over the hotspot needs no login.
+  bool fromOpenSetup();
+  bool requireAdminOrSetup();
+  bool requireChangeOrSetup();
 
   // Firmware update over the network (adapted from the Barista Controller).
   bool updateAllowed_ = false;
@@ -72,6 +82,11 @@ private:
   void handleUpdateFinished();
 
   void handleStatus();
+  void handleTracking();
+  void handleCaptureControl();
+  void handleCaptureDownload();
+  void handleRadarDiagnostics();
+  void queueRadar(RadarRequest request);
   void handleConfig();
   void handleSaveSettings();
   void handleSaveLayout();

@@ -14,7 +14,12 @@ constexpr uint16_t kCmdEngineeringOn = 0x0062;
 constexpr uint16_t kCmdEngineeringOff = 0x0063;
 constexpr uint16_t kCmdReadFirmware = 0x00A0;
 constexpr uint16_t kCmdReadResolution = 0x00AB;
-constexpr uint16_t kCmdReadTrackingMode = 0x0091;  // LD2450 only
+// LD2450 only (Hi-Link serial protocol V1.03).
+constexpr uint16_t kCmdSingleTarget = 0x0080;
+constexpr uint16_t kCmdMultiTarget = 0x0090;
+constexpr uint16_t kCmdReadTrackingMode = 0x0091;
+constexpr uint16_t kCmdReadMac = 0x00A5;  // value 0x0001
+constexpr uint16_t kCmdReadZoneFilter = 0x00C1;
 
 constexpr size_t kMaxCommandFrame = 32;
 
@@ -34,6 +39,7 @@ bool decodeFirmware(const Ack& ack, FirmwareInfo& out);
 bool decodeParameters(const Ack& ack, Parameters& out);
 bool decodeResolution(const Ack& ack, Resolution& out);
 bool decodeTrackingMode(const Ack& ack, TrackingMode& out);
+bool decodeZoneFilter(const Ack& ack, ZoneFilter& out);
 
 // Writes a complete command frame into out. Returns its size, or 0 if it does
 // not fit.

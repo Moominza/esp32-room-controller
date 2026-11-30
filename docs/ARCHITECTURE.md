@@ -19,9 +19,9 @@ core 1 (Arduino loop)                    core 0 ("room-net" task)
 
 | Location | Contents | Arduino-free |
 |---|---|---|
-| `lib/ld2410_protocol` | LD2410 frames; Hi-Link command transaction (also used for LD2450) | yes |
+| `lib/ld2410_protocol` | LD2410 frames; Hi-Link command transaction and byte trace (also used for LD2450) | yes |
 | `lib/ld2450_protocol` | LD2450 tracking frames and link state | yes |
-| `lib/room_core` | Sensor model, room transform and zones, validation, Wi-Fi policy, event log, API JSON, console parsing | yes |
+| `lib/room_core` | Sensor model, room transform and zones, validation, Wi-Fi policy, event log, recording buffer, diagnostics, API JSON, console parsing | yes |
 | `src/radar` | UART and local sensor drivers | no |
 | `src/config` | NVS settings | no |
 | `src/system` | State shared between tasks | no |
@@ -37,6 +37,27 @@ data (`ld2450`, or `ld2410` with its settings) sits beside it.
 `capabilitiesOf(model)` decides which readings, pages and options are offered.
 
 `presence()` returns `Unavailable` whenever the sensor is not online.
+
+## Dashboard link handling
+
+The page polls with one request at a time (4 s timeout) and judges the link from
+the age of the last good reply:
+
+| State | Condition | Readings |
+|---|---|---|
+| Online | Fresh reply, under 1.5 s | shown |
+| Slow | A slow or failed request, or data older than 3 s | shown only while under 3 s old |
+| Lost | 3 failures in a row, or nothing fresh for 10 s | unavailable |
+
+"Radar unavailable" is separate: the controller answers but the sensor is
+silent. Sensor cards stay listed during an outage, with every reading removed.
+Polling continues in every state, so recovery needs no reload.
+
+## Tracking-mode confirmation
+
+A mode counts as confirmed only when the sensor reports it back. An
+acknowledged select command is remembered and re-sent once after a restart. A
+sensor that does not answer the query stays "not confirmed".
 
 ## Threading rules
 

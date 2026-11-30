@@ -44,6 +44,32 @@ void test_unusable_pins_are_reported()
   TEST_ASSERT_TRUE(single(34, PinDirection::Input) == PinIssue::None);
 }
 
+void test_esp32_s3_pin_rules()
+{
+  const auto s3 = [](int pin, PinDirection direction) {
+    const PinAssignment a[] = {{"test", pin, direction, false}};
+    return checkPin(a, 1, 0, Chip::Esp32S3);
+  };
+  // The default radar wiring is usable on both chips.
+  const PinAssignment pins[] = {{"rx", 16, PinDirection::Input, false},
+                                {"tx", 17, PinDirection::Output, false},
+                                {"out", 4, PinDirection::Input, true}};
+  for (size_t i = 0; i < 3; i++)
+  {
+    TEST_ASSERT_TRUE(checkPin(pins, 3, i, Chip::Esp32S3) == PinIssue::None);
+  }
+  TEST_ASSERT_TRUE(s3(24, PinDirection::Input) == PinIssue::DoesNotExist);
+  TEST_ASSERT_TRUE(s3(49, PinDirection::Input) == PinIssue::DoesNotExist);
+  TEST_ASSERT_TRUE(s3(28, PinDirection::Input) == PinIssue::FlashPin);
+  TEST_ASSERT_TRUE(s3(43, PinDirection::Output) == PinIssue::ConsolePin);
+  TEST_ASSERT_TRUE(s3(40, PinDirection::Output) == PinIssue::None);  // not input only
+  TEST_ASSERT_TRUE(s3(7, PinDirection::Output) == PinIssue::None);   // flash only on ESP32
+  TEST_ASSERT_TRUE(s3(46, PinDirection::Input) == PinIssue::StrappingPin);
+  TEST_ASSERT_TRUE(s3(19, PinDirection::Input) == PinIssue::UsbPin);
+  TEST_ASSERT_TRUE(s3(36, PinDirection::Input) == PinIssue::PsramPin);
+  TEST_ASSERT_FALSE(pinIssueIsError(PinIssue::UsbPin));
+}
+
 void test_strapping_pin_is_only_a_warning()
 {
   TEST_ASSERT_TRUE(single(12, PinDirection::Output) == PinIssue::StrappingPin);
@@ -75,6 +101,10 @@ void test_commands_are_parsed()
   TEST_ASSERT_TRUE(parseCommand("Sensor ld2450") == Command::SensorLd2450);
   TEST_ASSERT_TRUE(parseCommand("SENSOR LD2410C") == Command::SensorLd2410c);
   TEST_ASSERT_TRUE(parseCommand("zones") == Command::Zones);
+  TEST_ASSERT_TRUE(parseCommand("track single") == Command::TrackSingle);
+  TEST_ASSERT_TRUE(parseCommand("TRACK  MULTI") == Command::TrackMulti);
+  TEST_ASSERT_TRUE(parseCommand("track status") == Command::TrackStatus);
+  TEST_ASSERT_TRUE(parseCommand("TRACK") == Command::Unknown);
   TEST_ASSERT_TRUE(parseCommand("key") == Command::Key);
   TEST_ASSERT_TRUE(parseCommand("wifi") == Command::Wifi);
   TEST_ASSERT_TRUE(parseCommand("mqtt") == Command::Mqtt);
@@ -116,6 +146,7 @@ int main(int, char**)
   UNITY_BEGIN();
   RUN_TEST(test_default_pins_are_valid);
   RUN_TEST(test_unusable_pins_are_reported);
+  RUN_TEST(test_esp32_s3_pin_rules);
   RUN_TEST(test_strapping_pin_is_only_a_warning);
   RUN_TEST(test_duplicate_pins_are_reported);
   RUN_TEST(test_commands_are_parsed);

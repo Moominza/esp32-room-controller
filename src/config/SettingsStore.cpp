@@ -45,6 +45,28 @@ void prepare()
   }
 }
 
+ld2410::TrackingMode loadTrackingPreference()
+{
+  Preferences prefs;
+  if (!prefs.begin(kRoomSpace, true)) return ld2410::TrackingMode::Unknown;
+  const uint8_t value = prefs.getUChar("tracking", 0);
+  prefs.end();
+  if (value > static_cast<uint8_t>(ld2410::TrackingMode::Multi))
+  {
+    return ld2410::TrackingMode::Unknown;
+  }
+  return static_cast<ld2410::TrackingMode>(value);
+}
+
+void saveTrackingPreference(ld2410::TrackingMode mode)
+{
+  Preferences prefs;
+  if (!prefs.begin(kRoomSpace, false)) return;
+  const uint8_t value = static_cast<uint8_t>(mode);
+  if (prefs.getUChar("tracking", 0) != value) prefs.putUChar("tracking", value);
+  prefs.end();
+}
+
 void loadDevice(DeviceSettings& out)
 {
   out = DeviceSettings();
@@ -87,6 +109,7 @@ void loadWifi(WifiCredentials& out)
   readText(prefs, "bssid", out.bssid);
   out.channel = prefs.getInt("channel", 0);
   out.useBssid = prefs.getBool("useBssid", false);
+  out.verified = prefs.getBool("verified", false);
   prefs.end();
 }
 
@@ -99,6 +122,7 @@ bool saveWifi(const WifiCredentials& value)
   ok &= writeText(prefs, "bssid", value.bssid);
   prefs.putInt("channel", value.channel);
   prefs.putBool("useBssid", value.useBssid);
+  prefs.putBool("verified", false);
   ok &= prefs.getInt("channel", -1) == value.channel;
   ok &= prefs.getBool("useBssid", !value.useBssid) == value.useBssid;
   prefs.end();
@@ -134,6 +158,14 @@ bool saveLayout(const RoomLayout& value)
   const bool ok = writeText(prefs, "layout", json.c_str());
   prefs.end();
   return ok;
+}
+
+void markWifiVerified()
+{
+  Preferences prefs;
+  if (!prefs.begin(kWifiSpace, false)) return;
+  prefs.putBool("verified", true);
+  prefs.end();
 }
 
 bool readSetupKey(char (&out)[kSetupKeySize])
