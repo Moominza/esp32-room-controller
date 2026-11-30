@@ -54,8 +54,17 @@ The module marking has not been checked yet.
 
 ## Entering download mode on this board
 
-`tool-esptoolpy` often reports `Wrong boot mode detected (0x13)`. Retry the
-command, or hold **BOOT** while it prints `Connecting...`.
+`esptool` usually reports `Wrong boot mode detected (0x13)`. A probe of 166
+control-line sequences restarted the board but never pulled GPIO0 low. Hold
+**BOOT** while the upload connects. After the first install, update over Wi-Fi
+with `scripts/ota_upload.py`. Keep USB and the BOOT button as the recovery path:
+there is no automatic rollback if new firmware fails to start.
+
+## Phase 1 result
+
+The project owner confirmed that the connected radar is to be used as an LD2450.
+Firmware 0.2.0-alpha reads it, joins Wi-Fi using the credentials already stored
+on the board, and serves the dashboard. See [TESTING.md](TESTING.md).
 
 ## Procedure for a confirmed board
 
@@ -89,7 +98,7 @@ command, or hold **BOOT** while it prints `Connecting...`.
 
 7. Wire the radar with power off, following [WIRING.md](WIRING.md).
 
-## Acceptance checks
+## LD2410C acceptance checks
 
 | Check | Expected |
 |---|---|

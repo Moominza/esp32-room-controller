@@ -1,0 +1,229 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Celtic Munne Room Controller</title>
+<link rel="icon" href="/logo.png">
+<link rel="stylesheet" href="/app.css">
+<script src="/app.js" defer></script>
+</head>
+<body>
+<div class="shell">
+  <div class="topbar">
+    <div class="brand">
+      <img class="brand-logo" alt="Celtic Munne logo" src="/logo.png">
+      <div>
+        <div class="brand-name">Celtic Munne</div>
+        <h1>Room Controller</h1>
+        <div class="firmware-line" id="firmwareLine">Firmware --</div>
+        <div class="hardware-line" id="deviceLine">--</div>
+      </div>
+    </div>
+  </div>
+
+  <div class="banner bad" id="lostBanner" role="alert">Connection to the controller lost. All readings are unavailable.</div>
+  <div class="banner" id="setupBanner">Setup mode: connect this controller to your Wi-Fi on the Network page.</div>
+
+  <div class="top-statusbar">
+    <span class="top-status-title">Controller</span>
+    <span class="top-status-item"><span class="top-status-label">Presence</span><span class="top-status-value" id="topPresence">--</span></span>
+    <span class="top-status-item"><span class="top-status-label">Sensors online</span><span class="top-status-value" id="topSensors">--</span></span>
+    <span class="top-status-item"><span class="top-status-label">Wi-Fi</span><span class="top-status-value" id="topWifi">--</span></span>
+    <span class="top-status-item"><span class="top-status-label">Uptime</span><span class="top-status-value" id="topUptime">--</span></span>
+  </div>
+
+  <nav class="tabs">
+    <button class="tab" type="button" data-tab="overview">Overview</button>
+    <button class="tab" type="button" data-tab="live">Live Tracking</button>
+    <button class="tab" type="button" data-tab="sensors">Presence Sensors</button>
+    <button class="tab" type="button" data-tab="calibration">Calibration</button>
+    <button class="tab" type="button" data-tab="network">Network</button>
+    <button class="tab" type="button" data-tab="diagnostics">System Diagnostics</button>
+  </nav>
+
+  <section class="tabpage" data-tab="overview">
+    <div class="card-grid" id="overviewCards"></div>
+    <div class="card">
+      <h2>Alarm output</h2>
+      <div class="muted">Not enabled. No alarm panel is connected to this firmware.</div>
+    </div>
+  </section>
+
+  <section class="tabpage" data-tab="live">
+    <div class="card hidden" id="noTracking">No tracking sensor is configured. Live tracking needs an LD2450.</div>
+    <div class="livegrid" id="liveContent">
+      <div class="card">
+        <h2 id="liveTitle">Room view</h2>
+        <canvas class="plan" id="planCanvas" aria-label="Top-down room view with sensor, zones and targets"></canvas>
+        <div class="legend">
+          <span><span class="swatch t1"></span>Target 1</span>
+          <span><span class="swatch t2"></span>Target 2</span>
+          <span><span class="swatch t3"></span>Target 3</span>
+          <span>Hollow marker: outside the room</span>
+        </div>
+      </div>
+      <div>
+        <div class="card">
+          <h2>Targets</h2>
+          <div class="value-large" id="liveCount">--</div>
+          <table>
+            <thead><tr><th>ID</th><th class="num">X mm</th><th class="num">Y mm</th><th class="num">Dist mm</th><th class="num">cm/s</th></tr></thead>
+            <tbody id="targetRows"></tbody>
+          </table>
+          <div class="muted">X and Y are measured from the sensor. Speed is radial: positive means moving away. A still person can drop out of LD2450 tracking.</div>
+        </div>
+        <div class="card"><h2>Zones</h2><table><tbody id="liveZones"></tbody></table></div>
+        <div class="card">
+          <h2>Last 60 seconds</h2>
+          <canvas class="chart" id="countChart" aria-label="Target count history"></canvas>
+          <canvas class="chart" id="distanceChart" aria-label="Nearest target distance history"></canvas>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="tabpage" data-tab="sensors">
+    <div class="card-grid" id="sensorCards"></div>
+    <div class="card" id="sensorDetail">
+      <h2 id="detailTitle">Sensor</h2>
+      <table><tbody id="detailRows"></tbody></table>
+      <div id="trackingDetail">
+        <button type="button" data-goto="live">Open live tracking</button>
+        <button type="button" data-goto="calibration">Room and zones</button>
+      </div>
+      <div id="gateDetail">
+        <h3>Distance gates</h3>
+        <canvas class="chart" id="gateChart" aria-label="Energy per distance gate with sensitivity thresholds"></canvas>
+        <div class="legend">
+          <span><span class="swatch t1"></span>Moving energy</span>
+          <span><span class="swatch t2"></span>Stationary energy</span>
+          <span>White line: configured sensitivity</span>
+        </div>
+        <div class="muted" id="gateNote"></div>
+        <table>
+          <thead><tr><th>Gate</th><th class="num">Moving</th><th class="num">Sensitivity</th><th class="num">Stationary</th><th class="num">Sensitivity</th></tr></thead>
+          <tbody id="gateRows"></tbody>
+        </table>
+        <div class="muted">Changing LD2410C sensitivities is not yet available. This view has not been verified with LD2410C hardware.</div>
+      </div>
+    </div>
+    <div class="card">
+      <h2>Local sensor settings</h2>
+      <div class="auth-note muted">Sign in to change settings. <button type="button" class="signin">Sign in</button></div>
+      <form id="sensorForm">
+        <fieldset class="protected" disabled>
+          <div class="fields">
+            <label>Sensor name<input name="sensorName" maxlength="32" required></label>
+            <label>Room<input name="roomName" maxlength="32" required></label>
+          </div>
+          <label>Sensor model on the UART
+            <select name="model"><option>LD2450</option><option>LD2410C</option></select>
+          </label>
+          <div class="muted">Changing the model restarts the controller.</div>
+          <button type="submit">Save sensor</button>
+        </fieldset>
+        <div class="message" role="status"></div>
+      </form>
+    </div>
+  </section>
+
+  <section class="tabpage" data-tab="calibration">
+    <div class="card hidden" id="noCalibration">Room and zone calibration applies to tracking sensors (LD2450). LD2410C gate calibration is not yet available.</div>
+    <div class="livegrid" id="calibrationContent">
+      <div class="card">
+        <h2>Preview</h2>
+        <canvas class="plan" id="previewCanvas" aria-label="Preview of the room layout being edited"></canvas>
+        <div class="muted">Shows the values in the form with live targets, before saving. Walk to the left and right to check the mirror setting.</div>
+      </div>
+      <div class="card">
+        <h2>Room, sensor and zones</h2>
+        <div class="auth-note muted">Sign in to change settings. <button type="button" class="signin">Sign in</button></div>
+        <form id="layoutForm">
+          <fieldset class="protected" disabled>
+            <h3>Room (metres)</h3>
+            <div class="fields">
+              <label>Width<input name="width" type="number" step="0.01" min="0.5" max="20" required></label>
+              <label>Depth<input name="depth" type="number" step="0.01" min="0.5" max="20" required></label>
+            </div>
+            <h3>Sensor mounting</h3>
+            <div class="fields">
+              <label>From left wall<input name="sensorX" type="number" step="0.01" min="0" max="20" required></label>
+              <label>From top wall<input name="sensorY" type="number" step="0.01" min="0" max="20" required></label>
+              <label>Mounted on
+                <select name="wall"><option value="0">Top wall</option><option value="90">Right wall</option><option value="180">Bottom wall</option><option value="270">Left wall</option><option value="">Custom angle</option></select>
+              </label>
+              <label>Facing angle (degrees)<input name="heading" type="number" step="1" min="0" max="359" required></label>
+            </div>
+            <label class="check"><input name="mirrorX" type="checkbox"> Mirror left and right (for example if the module is upside down)</label>
+            <h3>Detection zones (metres)</h3>
+            <div id="zoneEditors"></div>
+            <button type="submit">Save layout</button>
+            <button type="button" id="layoutRevert">Discard changes</button>
+          </fieldset>
+          <div class="message" role="status"></div>
+        </form>
+      </div>
+    </div>
+  </section>
+
+  <section class="tabpage" data-tab="network">
+    <div class="card-grid">
+      <div class="card"><h2>Connection</h2><table><tbody id="networkRows"></tbody></table></div>
+      <div class="card">
+        <h2>Wi-Fi settings</h2>
+        <div class="auth-note muted">Sign in as <b>admin</b> with the setup key (serial command <b>KEY</b>). <button type="button" class="signin">Sign in</button></div>
+        <form id="wifiForm">
+          <fieldset class="protected" disabled>
+            <button type="button" id="scanButton">Scan networks</button>
+            <label>Found networks<select id="scanList"><option value="">Run a scan, or type the name below</option></select></label>
+            <label>Network name (SSID)<input name="ssid" maxlength="32" required autocomplete="off"></label>
+            <label>Password<input name="password" type="password" maxlength="64" autocomplete="new-password" placeholder="Leave blank to keep the stored password"></label>
+            <label class="check"><input name="open" type="checkbox"> Open network (no password)</label>
+            <label class="check"><input name="useBssid" type="checkbox"> Lock to one access point</label>
+            <div class="fields">
+              <label>Access point address<input name="bssid" maxlength="17" placeholder="AA:BB:CC:DD:EE:FF"></label>
+              <label>Channel<input name="channel" type="number" min="0" max="14"></label>
+            </div>
+            <button type="submit">Save and restart</button>
+            <button type="button" class="danger" id="forgetButton">Forget Wi-Fi</button>
+          </fieldset>
+          <div class="message" role="status"></div>
+        </form>
+        <div class="muted">2.4 GHz WPA/WPA2 networks only. Pages are served over plain HTTP: change settings on a network you trust.</div>
+      </div>
+      <div class="card">
+        <h2>Device</h2>
+        <form id="deviceForm">
+          <fieldset class="protected" disabled>
+            <label>Device name<input name="deviceName" maxlength="32" required></label>
+            <button type="submit">Save name</button>
+            <button type="button" class="danger" id="restartButton">Restart controller</button>
+          </fieldset>
+          <div class="message" role="status"></div>
+        </form>
+      </div>
+    </div>
+  </section>
+
+  <section class="tabpage" data-tab="diagnostics">
+    <div class="card-grid">
+      <div class="card"><h2>System</h2><table><tbody id="systemRows"></tbody></table></div>
+      <div class="card"><h2>Sensor communication</h2><div id="commDiagnostics"></div></div>
+    </div>
+    <div class="card">
+      <h2>Firmware update</h2>
+      <div class="auth-note muted">Sign in to install firmware. <button type="button" class="signin">Sign in</button></div>
+      <form id="updateForm">
+        <fieldset class="protected" disabled>
+          <label>Firmware file (firmware.bin)<input name="firmware" type="file" accept=".bin" required></label>
+          <button type="submit">Upload and restart</button>
+        </fieldset>
+        <div class="message" role="status"></div>
+      </form>
+    </div>
+    <div class="card"><h2>Event log</h2><table><thead><tr><th class="narrow">Uptime</th><th>Event</th></tr></thead><tbody id="eventRows"></tbody></table></div>
+  </section>
+</div>
+</body>
+</html>

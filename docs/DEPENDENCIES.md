@@ -10,10 +10,17 @@
 | esptool.py | 4.5.1 | via platform |
 | PlatformIO platform `native` | 1.2.1 | `platformio.ini` |
 | Unity (tests) | 2.6.1 | `platformio.ini` |
+| ArduinoJson | 7.4.3 | `platformio.ini`, `lib/room_core/library.json` |
+| Core libraries: WiFi, WebServer, DNSServer, ESPmDNS, Preferences, Update | with core 2.0.17 | via platform |
 | PlatformIO Core | 6.1.19 | CI workflow |
 | Host compiler for local tests | WinLibs GCC 16.2.0 | not pinned |
 
-The firmware uses no third-party libraries yet.
+ArduinoJson is the only third-party firmware library.
+
+## LD2450 protocol reference
+
+A small own driver (`lib/ld2450_protocol`), cross-checked against the ESPHome
+`ld2450` component (dev branch, commit `1992be177a`).
 
 ## LD2410C library evaluation
 
@@ -33,12 +40,9 @@ commands in Milestone 4.
 
 **ncmreynolds/ld2410 0.2.2** (LGPL-2.1): downloaded, not reviewed in detail.
 
-## Candidates for later milestones (not yet tested)
+## Candidates for later work (not yet tested)
 
 | Library | Latest seen in registry | Use |
 |---|---|---|
 | knolleary/PubSubClient | 2.8 | MQTT (Barista uses it) |
-| bblanchon/ArduinoJson | 7.4.3 | JSON and discovery payloads |
-| Core libraries: WiFi, Preferences, WebServer, DNSServer, ESPmDNS, Update, ArduinoOTA | with core 2.0.17 | Networking, storage, web, OTA |
-
-Each is pinned when first used and tested.
+| A BLE stack (core Bluedroid or NimBLE) | not evaluated | Phase 3 |

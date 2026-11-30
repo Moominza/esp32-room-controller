@@ -2,25 +2,41 @@
 
 Versions follow [Semantic Versioning](https://semver.org/).
 
-## [0.1.0-alpha] - unreleased
-
-Not tagged yet: hardware validation (Milestone 1) is still open.
+## [0.2.0-alpha] - 2026-11-30
 
 ### Added
 
-- PlatformIO project for `esp32dev` with pinned platform versions.
-- Portable LD2410C protocol library: resynchronising frame parser, data and ACK
-  decoding, communication timeout that is safe across `millis()` rollover, and a
-  non-blocking command transaction.
-- Radar driver on UART2 at 256000 baud; optional OUT pin input.
-- Serial console at 115200 baud with live readings and commands.
-- Central pin configuration with boot-time pin checks.
-- Native tests using simulated radar frames.
-- GitHub Actions build and test workflow.
-- Documentation, including the Barista Controller reuse analysis.
-- `RAW` serial command: hex dump of bytes received from the radar.
+- HLK-LD2450 driver: up to three targets with position, speed and distance.
+- Selectable local sensor type (LD2450 or LD2410C).
+- Common sensor model with capabilities and "unavailable" presence.
+- Room plan, sensor mounting and four rectangular detection zones.
+- Web dashboard adapted from the Barista Controller: Overview, Live Tracking,
+  Presence Sensors, Calibration, Network, System Diagnostics.
+- Wi-Fi manager with setup access point, captive portal, mDNS and scan.
+- Web login with a per-device setup key; firmware update over Wi-Fi.
+- Serial commands `SENSOR`, `ZONES`, `KEY` and `RAW`.
+- `scripts/ota_upload.py` and physical hardware check scripts.
+
+### Changed
+
+- Radar commands are spaced 100 ms apart.
+- The radar driver is split into a UART manager and per-model drivers.
 
 ### Fixed
 
-- Serial line buffer lost the completed line on the second character of CR/LF
-  (found by a native test before release).
+- A silent connection (such as a spare browser connection) delayed all other
+  web requests by about 5 s.
+- An unauthenticated non-form `POST` to the firmware update route restarted the
+  controller (found by a hardware check before release; the core web server
+  calls upload callbacks for such bodies).
+
+### Known issues
+
+- The attached LD2450-compatible module does not answer the firmware version or
+  tracking mode reads.
+- USB upload to the development board needs the BOOT button.
+
+## [0.1.0-alpha] - 2026-11-30 (not tagged)
+
+- Project, LD2410C protocol library, serial console, native tests and CI.
+- Serial line buffer lost the completed line on CR/LF (found by a test).

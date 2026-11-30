@@ -31,6 +31,7 @@ public:
   bool online() const { return online_; }
   bool everReceived() const { return validData_ > 0; }
   uint32_t ageMs(uint32_t nowMs) const { return nowMs - lastDataMs_; }
+  uint32_t lastDataMs() const { return lastDataMs_; }
 
   // Last decoded data frame. Only meaningful while online().
   const Measurement& measurement() const { return measurement_; }

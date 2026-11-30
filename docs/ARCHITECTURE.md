@@ -1,63 +1,82 @@
 # Architecture
 
+The controller is a regional sensor gateway: sensors feed a common model, and
+interfaces read only that model.
+
 ```
-main.cpp
-  AppController            schedules modules, never blocks
-    RadarDriver            UART2, OUT pin
-      ld2410::Link         framing, decoding, counters, timeout
-      ld2410::Session      non-blocking command transaction
-    SerialConsole          commands and reports
-      room::LineBuffer / parseCommand / checkPin
+core 1 (Arduino loop)                    core 0 ("room-net" task)
+  AppController                            WifiManager  (WifiPolicy)
+    RadarManager  UART2                    WebInterface (WebServer, web/)
+      Ld2450Sensor | Ld2410Sensor                |
+    SerialConsole                                |
+            |                                    |
+            +------------ SharedState -----------+
+                 SensorState[4], RoomLayout,
+                 NetworkStatus, event log (copies under a mutex)
 ```
 
-## Modules
+## Layers
 
-| Module | Location | State |
+| Location | Contents | Arduino-free |
 |---|---|---|
-| Application controller | `src/app` | Implemented |
-| Radar driver | `src/radar`, `lib/ld2410_protocol` | Implemented (read-only settings) |
-| Diagnostics | `src/console` | Serial console only |
-| Configuration manager | `src/config` | Milestone 2 |
-| Wi-Fi manager | `src/net` | Milestone 2 |
-| MQTT manager | `src/mqtt` | Milestone 2 |
-| Home Assistant discovery | `src/ha` | Milestone 3 |
-| Local web interface | `src/web` | Milestone 5 |
-| OTA update manager | `src/ota` | Milestone 6 |
-| Alarm output manager | `src/alarm` | Milestone 6 |
+| `lib/ld2410_protocol` | LD2410 frames; Hi-Link command transaction (also used for LD2450) | yes |
+| `lib/ld2450_protocol` | LD2450 tracking frames and link state | yes |
+| `lib/room_core` | Sensor model, room transform and zones, validation, Wi-Fi policy, event log, API JSON, console parsing | yes |
+| `src/radar` | UART and local sensor drivers | no |
+| `src/config` | NVS settings | no |
+| `src/system` | State shared between tasks | no |
+| `src/net`, `src/web` | Wi-Fi, access point, web server | no |
+| `src/console`, `src/app` | Serial console, orchestration | no |
+| `web/` | Dashboard HTML, CSS, JavaScript and logo, embedded in flash | - |
 
-## Rules
+## Sensor abstraction
 
-- Dependencies point inwards: user interfaces and networking read from the radar
-  driver; the radar driver knows nothing about them.
-- `loop()` work is bounded. `RadarDriver::update` reads at most 512 bytes per
-  call. Blocking network work (Milestones 2 and 5) must run in its own task,
-  following the Barista core split: web and network on core 0, sensing on core 1.
-  Shared data will then be passed as snapshots, and radar commands queued to the
-  sensing core.
-- Time comparisons use unsigned subtraction. Offline state is latched.
+`SensorState` holds what every sensor has: identifier, name, room, model,
+transport, communication status, last update, statistics and firmware. Model
+data (`ld2450`, or `ld2410` with its settings) sits beside it.
+`capabilitiesOf(model)` decides which readings, pages and options are offered.
 
-## Radar protocol
+`presence()` returns `Unavailable` whenever the sensor is not online.
 
-Data frames: header `F4 F3 F2 F1`, 2-byte length, payload, tail `F8 F7 F6 F5`.
-Command and ACK frames: `FD FC FB FA` ... `04 03 02 01`.
+## Threading rules
 
-Commands used: `0x00FF` enable configuration, `0x00A0` firmware, `0x0061`
-parameters, `0x00AB` resolution, `0x0062`/`0x0063` engineering mode on/off,
-`0x00FE` end configuration. The sensor stops sending data while in
-configuration mode. Engineering mode is not retained after a radar power cycle.
+- Radar and console code runs only on core 1; Wi-Fi and web code only on core 0.
+- They exchange copies through `SharedState`. Settings that change the radar
+  driver are stored and applied by a restart.
+- Nothing in the sensing loop waits for the network.
+- `RadarManager::update` reads at most 512 bytes per call.
 
-The layout was cross-checked against the MyLD2410 1.2.8 source. It still needs
-confirmation against the physical sensor and its firmware version.
+## Room coordinates
+
+Millimetres, origin at the top-left corner of the plan, x right, y down.
+Heading is the direction the sensor faces, clockwise, 0 = down. A sensor point
+(x lateral, y forward) maps to
+`sensor + (x', 0) rotated by heading + (0, y) rotated by heading`, where `x'` is
+`-x` when mirrored. `RoomLayout.cpp` and `toRoom` in `web/app.js` implement the
+same formula; change them together.
+
+## Radar protocols
+
+| | LD2450 | LD2410C |
+|---|---|---|
+| UART | 256000 8N1 | 256000 8N1 |
+| Data frame | `AA FF 03 00`, 3 x 8 bytes, `55 CC` | `F4 F3 F2 F1`, length, payload, `F8 F7 F6 F5` |
+| Commands | `FD FC FB FA` ... `04 03 02 01` | same |
+| Reads used | enable `FF`, firmware `A0`, tracking mode `91`, end `FE` | enable, `A0`, parameters `61`, resolution `AB`, engineering `62`/`63`, end |
+
+Sensors send no data while being configured, so a command read is kept shorter
+than the 1.5 s offline timeout.
+
+The LD2450 layout was cross-checked against ESPHome's `ld2450` component.
 
 ## Extension points
 
-- Another sensor (for example LD2450, PIR, BH1750, SHT40): add a driver beside
-  `src/radar` with `begin(now)` and `update(now)`, and a portable protocol or
-  logic library under `lib/` if it has testable behaviour. Own it in
-  `AppController`.
-- New serial command: extend `room::Command`, `parseCommand` and
-  `SerialConsole::execute`.
-- Digital inputs and outputs: add pins to `BoardConfig.h` and to the list in
-  `SerialConsole::printPins` so they are validated.
-- Web and MQTT (later) should consume a sensor-neutral list of readings so new
-  sensors appear without changes to the transport.
+- **Bluetooth sensors (Phase 3):** a driver that owns a `SensorState` with
+  `Transport::Ble` and publishes it with the local one. The array holds four.
+  `ld2410::Link` takes single bytes, so it can be fed from notifications if the
+  Bluetooth payloads prove to use the same frames (to be verified).
+- **Second UART sensor:** another `RadarManager` on UART1.
+- **MQTT and Home Assistant:** a consumer of `SharedState` on core 0, like the
+  web interface.
+- **Alarm output:** a consumer of `SensorState` on core 1, so that it works
+  without the network. `ROOM_ALARM_OUTPUT_PIN` is `-1`; nothing drives it.

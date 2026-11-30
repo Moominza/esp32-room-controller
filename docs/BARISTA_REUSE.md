@@ -2,61 +2,50 @@
 
 Reference: private repository `Moominza/BaristaController`, branch
 `v1.6.1-rebuild`, commit `15bf00d` (v2.2.16). This is the newest code; `main` is
-33 commits behind. Inspected read-only on 2026-11-30. **No code has been copied
-yet**; the porting happens in Milestones 2, 5 and 6.
+33 commits behind. It was read only; the original is unchanged.
 
-## What Barista does
+## Reused
 
-| Area | Implementation |
+| Barista component | Here |
 |---|---|
-| Server | Synchronous core `WebServer`, port 80, in a FreeRTOS task on core 0 (16 KB stack) |
-| Page delivery | Root page streamed in chunks of about 1 KB (`RootPageStreamWriter`); settings and firmware tabs loaded on demand |
-| Navigation | Tab buttons: Live, Commissioning, Diagnostics, Debug, Settings, System; URL hash |
-| UI standard | `ICEBERG_EMBEDDED_UI_STANDARD.md`: operator first, one owner per data item, collapsible detail |
-| Theme | Background `#101418`, panel `#171d24`, border `#2b3440`, text `#e7eef5`, copper `#c9864a` / `#d9a36d` / `#7a4b2f`, Arial, Celtic Munne logo as data URI |
-| Responsive | Breakpoints at 1200, 900, 760, 700, 600 and 560 px |
-| Live data | Polls `/status.json` every 1 s (cached JSON, overlap guard); graphs and events slower |
-| Graphs | Own canvas renderer, plus uPlot loaded from the unpkg CDN |
-| Wi-Fi | NVS namespace `wifi`, scan, optional BSSID lock, read-back verification, setup AP at 192.168.4.1 with captive DNS, mDNS, forget |
-| Settings | `Preferences`; JSON export/import |
-| MQTT | PubSubClient; blank password field keeps the stored one |
-| Firmware update | `/update` upload page using `Update` |
-| Diagnostics | 150-entry event log ring, health endpoints, timing and reset reason, offline snapshot export |
+| Logo (`BrandAssets`) | `web/logo.png`, decoded from the data URI |
+| Colour tokens, cards, tables, status tones, buttons, breakpoints | `web/app.css` |
+| Header, status bar, underlined tab navigation with URL hash | `web/index.html`, `showTab` |
+| Wi-Fi NVS namespace and keys (`wifi`: `ssid`, `pass`, `bssid`, `channel`, `useBssid`) | `src/config/SettingsStore.cpp`; stored credentials carry over on the same board |
+| Web and network task on core 0 | `src/net/NetworkTask.cpp` |
 
-## Plan
+## Modified
 
-| Barista component | Action | Notes |
+| Barista component | Change |
+|---|---|
+| `WifiOta` Wi-Fi manager | Non-blocking state machine instead of 20 s and 15 s waits; per-device access point name and password; no debug keys written to NVS; asynchronous scan |
+| Status polling with overlap guard | 250 ms on live pages; all values shown unavailable when the connection is lost |
+| Canvas graphs and tooltips | Room plan, history and gate charts |
+| Read-back check when saving Wi-Fi | Shorter |
+| `WebServer` | Subclass that drops silent connections, which otherwise delay other requests by 5 s |
+| Firmware upload (`/update`) | Per-device key with digest login instead of a constant; refuses writes unless authorised; dedicated request handler |
+| Event log | Portable ring of 40 text entries without machine context |
+
+## Replaced
+
+| Barista component | Replacement | Reason |
 |---|---|---|
-| CSS tokens, cards, tables, buttons, status tones, breakpoints | Reuse | Remove machine-button styles |
-| Logo (`BrandAssets`) and header layout | Reuse | New product title |
-| Tab navigation JavaScript | Reuse | Tabs: Overview, Live radar, Calibration, Network, Diagnostics (System) |
-| Chunked page streaming | Reuse | |
-| `WebUICommon`, `JsonHelpers`, `TimeFormat` | Reuse | Escape input values in the HTML helpers |
-| Canvas graph renderer and tooltips | Modify | Add G0-G8 bars, threshold markers, history |
-| uPlot from CDN | Replace | The room controller must work without internet; use canvas only |
-| Status polling | Modify | Radar status JSON |
-| Event log | Modify | Replace machine context fields with radar context |
-| Wi-Fi manager (`WifiOta`) | Modify | Connect without the blocking waits (20 s Wi-Fi, 15 s NTP); configurable time zone and static IP; per-device AP name and password; trim debug keys written to NVS |
-| OTA upload page | Modify | Password from configuration instead of a constant in source |
-| Settings storage and export/import | Modify | New keys; never export passwords |
-| MQTT code | Modify | Move into its own module with Last Will and discovery |
-| Offline snapshot export | Reuse later | Optional |
-| Brew, heater, PID, grinder, flow, cleaning logic and pages | Replace | Radar monitoring, calibration, alarm settings |
+| uPlot from a CDN | Own canvas drawing | Must work without internet |
+| HTML built in C++ `String`s and streamed in chunks; `WebUICommon` | Static files embedded in flash, filled from JSON | No large strings to build; files can be edited and tested directly |
+| `JsonHelpers` | ArduinoJson 7.4.3 | Escaping and PC tests |
+| All brew, heater, PID, grinder, flow and cleaning logic and pages | Sensor monitoring and room zones | |
 
-## Gaps: new work, not reuse
+## New here (not found in Barista)
 
-- **Web authentication.** No HTTP authentication was found on any Barista route;
-  only the firmware upload checks a password. The room controller needs
-  authentication on configuration, command and update routes.
-- **Offline operation.** Barista's main graphs rely on a CDN.
+- Login on configuration pages. Barista had no web authentication; only its
+  update form checked a fixed password.
+- Request header check against cross-site requests, content security policy.
 
-## Compatibility
+## Not carried over yet
 
-Barista targets `esp32dev` with the Arduino framework, like this project.
-Its `platformio.ini` does not pin the platform version; the port must be
-compiled and tested against `espressif32@6.9.0`.
+Settings export/import, offline snapshot export, runtime timing diagnostics.
 
 ## Pin map warning
 
-Barista uses GPIO4, GPIO16 and GPIO17 for front-panel LEDs. The radar wiring in
-this project uses the same pins, so the two must not share a board as wired.
+Barista uses GPIO4, GPIO16 and GPIO17 for front-panel LEDs, the pins used for
+the radar here. The two must not share a board as wired.

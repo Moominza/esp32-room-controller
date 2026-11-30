@@ -16,7 +16,8 @@ enum class Operation : uint8_t
   ReadParameters,
   ReadResolution,
   EngineeringOn,
-  EngineeringOff
+  EngineeringOff,
+  ReadTrackingMode
 };
 
 constexpr size_t kMaxOperations = 5;
@@ -37,8 +38,10 @@ class Session
 public:
   using WriteFn = void (*)(const uint8_t* data, size_t length, void* context);
 
-  Session(WriteFn write, void* context, uint32_t ackTimeoutMs = 500)
-      : write_(write), context_(context), ackTimeoutMs_(ackTimeoutMs)
+  // gapMs: pause between receiving a reply and sending the next command. Real
+  // sensors can ignore a command that follows a reply immediately.
+  Session(WriteFn write, void* context, uint32_t ackTimeoutMs = 500, uint32_t gapMs = 0)
+      : write_(write), context_(context), ackTimeoutMs_(ackTimeoutMs), gapMs_(gapMs)
   {
   }
 
@@ -54,6 +57,7 @@ public:
   const FirmwareInfo& firmware() const { return firmware_; }
   const Parameters& parameters() const { return parameters_; }
   Resolution resolution() const { return resolution_; }
+  TrackingMode trackingMode() const { return trackingMode_; }
 
 private:
   enum class Step : uint8_t
@@ -67,7 +71,11 @@ private:
   WriteFn write_;
   void* context_;
   uint32_t ackTimeoutMs_;
+  uint32_t gapMs_;
   uint32_t sentMs_ = 0;
+  uint32_t queuedMs_ = 0;
+  bool sendQueued_ = false;
+  TrackingMode trackingMode_ = TrackingMode::Unknown;
   Step step_ = Step::Idle;
   uint8_t attempt_ = 0;
   size_t index_ = 0;

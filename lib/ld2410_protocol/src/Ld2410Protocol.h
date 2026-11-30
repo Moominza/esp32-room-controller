@@ -14,6 +14,7 @@ constexpr uint16_t kCmdEngineeringOn = 0x0062;
 constexpr uint16_t kCmdEngineeringOff = 0x0063;
 constexpr uint16_t kCmdReadFirmware = 0x00A0;
 constexpr uint16_t kCmdReadResolution = 0x00AB;
+constexpr uint16_t kCmdReadTrackingMode = 0x0091;  // LD2450 only
 
 constexpr size_t kMaxCommandFrame = 32;
 
@@ -32,6 +33,7 @@ bool decodeAck(const uint8_t* payload, size_t length, Ack& out);
 bool decodeFirmware(const Ack& ack, FirmwareInfo& out);
 bool decodeParameters(const Ack& ack, Parameters& out);
 bool decodeResolution(const Ack& ack, Resolution& out);
+bool decodeTrackingMode(const Ack& ack, TrackingMode& out);
 
 // Writes a complete command frame into out. Returns its size, or 0 if it does
 // not fit.

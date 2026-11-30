@@ -13,6 +13,7 @@ uint16_t commandFor(Operation operation)
     case Operation::ReadResolution: return kCmdReadResolution;
     case Operation::EngineeringOn: return kCmdEngineeringOn;
     case Operation::EngineeringOff: return kCmdEngineeringOff;
+    case Operation::ReadTrackingMode: return kCmdReadTrackingMode;
   }
   return 0;
 }
@@ -48,7 +49,9 @@ bool Session::start(const Operation* operations, size_t count, uint32_t nowMs)
   }
   reportReady_ = false;
   index_ = 0;
-  enter(Step::Enable, nowMs);
+  step_ = Step::Enable;
+  attempt_ = 0;
+  send(nowMs);  // the first command needs no gap
   return true;
 }
 
@@ -72,6 +75,7 @@ void Session::send(uint32_t nowMs)
   const size_t length = buildCommand(expectedCommand(), isEnable ? enableValue : nullptr,
                                      isEnable ? sizeof(enableValue) : 0, frame, sizeof(frame));
   sentMs_ = nowMs;
+  sendQueued_ = false;
   if (length > 0 && write_ != nullptr)
   {
     write_(frame, length, context_);
@@ -82,7 +86,15 @@ void Session::enter(Step step, uint32_t nowMs)
 {
   step_ = step;
   attempt_ = 0;
-  send(nowMs);
+  if (gapMs_ == 0)
+  {
+    send(nowMs);
+  }
+  else
+  {
+    sendQueued_ = true;
+    queuedMs_ = nowMs;
+  }
 }
 
 void Session::finishOperation(bool success, uint32_t nowMs)
@@ -100,7 +112,7 @@ void Session::finish()
 
 void Session::onAck(const Ack& ack, uint32_t nowMs)
 {
-  if (!busy() || ack.command != (expectedCommand() & 0x00FF))
+  if (!busy() || sendQueued_ || ack.command != (expectedCommand() & 0x00FF))
   {
     return;
   }
@@ -123,6 +135,7 @@ void Session::onAck(const Ack& ack, uint32_t nowMs)
         case Operation::ReadResolution: success = decodeResolution(ack, resolution_); break;
         case Operation::EngineeringOn:
         case Operation::EngineeringOff: break;
+        case Operation::ReadTrackingMode: success = decodeTrackingMode(ack, trackingMode_); break;
       }
       finishOperation(success, nowMs);
       break;
@@ -140,7 +153,19 @@ void Session::onAck(const Ack& ack, uint32_t nowMs)
 
 void Session::update(uint32_t nowMs)
 {
-  if (!busy() || nowMs - sentMs_ < ackTimeoutMs_)
+  if (!busy())
+  {
+    return;
+  }
+  if (sendQueued_)
+  {
+    if (nowMs - queuedMs_ >= gapMs_)
+    {
+      send(nowMs);
+    }
+    return;
+  }
+  if (nowMs - sentMs_ < ackTimeoutMs_)
   {
     return;
   }

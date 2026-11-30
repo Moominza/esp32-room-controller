@@ -173,6 +173,20 @@ bool decodeResolution(const Ack& ack, Resolution& out)
   return true;
 }
 
+bool decodeTrackingMode(const Ack& ack, TrackingMode& out)
+{
+  if (ack.command != kCmdReadTrackingMode || ack.status != 0 || ack.length < 1)
+  {
+    return false;
+  }
+  if (ack.data[0] != 1 && ack.data[0] != 2)
+  {
+    return false;
+  }
+  out = ack.data[0] == 1 ? TrackingMode::Single : TrackingMode::Multi;
+  return true;
+}
+
 size_t buildCommand(uint16_t command, const uint8_t* value, size_t valueLength,
                     uint8_t* out, size_t capacity)
 {

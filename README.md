@@ -1,75 +1,98 @@
 # ESP32 Room Controller
 
-Firmware for an ESP32-WROOM-32 room controller using an HLK-LD2410C mmWave
-radar, intended to integrate locally with Home Assistant.
+Firmware that turns an ESP32 into a local presence-sensor gateway with its own
+web dashboard. Home Assistant (MQTT) integration is planned and not yet built.
 
-**Status: v0.1.0-alpha, Milestone 1 in progress.** The firmware runs on an
-ESP32-D0WD-V3 with a working serial console. The radar attached during bring-up
-sends **LD2450** frames, so **LD2410C communication has not been verified on
-hardware**; that logic is tested with simulated data only. See
-[docs/HARDWARE_BRINGUP.md](docs/HARDWARE_BRINGUP.md).
+**Status: v0.2.0-alpha.** Phase 1 (LD2450 on the local UART with a live room
+view and detection zones) runs on hardware. A physical accuracy walk test is
+still to be done. See [ROADMAP.md](ROADMAP.md).
 
-This is an experimental device. It is not a certified security detector, it does
-not classify humans versus pets, and the LD2410C cannot report target height or
-X/Y position.
+This is an experimental device. It is not a certified security detector and it
+does not classify humans versus pets.
 
-## What works in this version
+## What works
 
 | Feature | State |
 |---|---|
-| LD2410C data frames, basic and engineering mode | Simulated tests only |
-| Radar offline detection (1.5 s), UART frame counters | Simulated tests only |
-| Read radar firmware, resolution, gates, sensitivities, timeout | Simulated tests only |
-| Engineering mode on/off | Compiled, command logic simulated |
-| Serial console | Verified on hardware |
-| Writing radar settings | Not implemented (Milestone 4) |
-| Wi-Fi, MQTT, Home Assistant, web UI, OTA, alarm output | Not implemented |
+| LD2450 tracking: X, Y, speed, distance, target count | Verified on hardware with one target; 2-3 targets tested with simulated data |
+| Top-down room view, room size, sensor mounting, four rectangular zones | Zones verified on hardware; mounting math tested on the PC |
+| Sensor type selection (LD2450 / LD2410C) | Switching verified on hardware |
+| Unreachable sensor reported as "unavailable", never "clear" | Verified on hardware |
+| Wi-Fi station, reconnect | Connection verified on hardware |
+| Setup access point and captive portal | Logic tested on the PC only |
+| Web login for changes, firmware update over Wi-Fi | Verified on hardware |
+| LD2410C readings and gate view | Simulated data only |
+| LD2450 firmware version and tracking mode | **Not working**: the attached module does not answer these reads |
+| LD2410C setting changes, Bluetooth sensors, MQTT, alarm output | Not implemented |
 
-See [ROADMAP.md](ROADMAP.md).
+## Using the dashboard
 
-## Build, test, upload
+Open `http://<controller-address>/` or `http://room-xxxx.local/`. The address is
+printed on the serial console (command `WIFI`).
 
-Requirements: [PlatformIO](https://platformio.org/) (VS Code extension or CLI).
-Native tests also need a host C++ compiler (on Windows, for example
+| Page | Contents |
+|---|---|
+| Overview | Every sensor: room, presence, communication health, zones |
+| Live Tracking | Room plan with up to three targets, zones, 60 s history |
+| Presence Sensors | Sensor details (LD2410C: distance gates); name, room, model |
+| Calibration | Room size, sensor position and direction, mirroring, zones |
+| Network | Wi-Fi, device name, restart |
+| System Diagnostics | Memory, UART counters, firmware update, event log |
+
+Viewing needs no login. To change anything, sign in as `admin` with the
+**setup key**, which the serial command `KEY` shows. Pages use plain HTTP, so
+use the controller only on a network you trust.
+
+### First start without Wi-Fi
+
+The controller opens the network `RoomCtl-XXXX` (password: the setup key, also
+printed on the serial console at that moment). Join it, open
+`http://192.168.4.1/`, and enter your Wi-Fi on the Network page. It also does
+this when the stored network has been unreachable for 20 seconds.
+
+## Build, test, install
+
+Requirements: [PlatformIO](https://platformio.org/). Native tests also need a
+host C++ compiler (on Windows, for example
 `winget install BrechtSanders.WinLibs.POSIX.UCRT`).
 
 ```powershell
-pio test -e native          # tests on the PC, simulated radar data
-pio run -e esp32dev         # compile
-pio run -e esp32dev -t upload --upload-port COMx
-pio device monitor -p COMx  # 115200 baud
+pio test -e native                                   # PC tests
+pio run -e esp32dev                                  # compile
+pio run -e esp32dev -t upload --upload-port COMx     # first install, USB
+python scripts/ota_upload.py <address> --serial COMx # later updates, Wi-Fi
+pio device monitor -p COMx                           # 115200 baud
 ```
 
-Before the first upload read
-[docs/HARDWARE_BRINGUP.md](docs/HARDWARE_BRINGUP.md). Confirm which board is on
-the port; uploading replaces whatever it is running.
+If USB upload reports `Wrong boot mode detected`, hold **BOOT** while it
+connects. Before a first install read
+[docs/HARDWARE_BRINGUP.md](docs/HARDWARE_BRINGUP.md); uploading replaces
+whatever the board is running.
 
 ## Wiring
 
-| ESP32 | LD2410C |
+| ESP32 | Radar |
 |---|---|
-| 5V / VIN | VCC |
+| 5V / VIN | 5V / VCC |
 | GND | GND |
 | GPIO16 (RX) | TX |
 | GPIO17 (TX) | RX |
-| GPIO4 | OUT (optional) |
+| GPIO4 | OUT (LD2410C only, optional) |
 
-Details and cautions: [docs/WIRING.md](docs/WIRING.md). Pins are set in
-[include/BoardConfig.h](include/BoardConfig.h); local overrides go in
-`platformio_override.ini` (see
-[platformio_override.example.ini](platformio_override.example.ini)).
+See [docs/WIRING.md](docs/WIRING.md). Pins are set in
+[include/BoardConfig.h](include/BoardConfig.h).
 
 ## Serial commands
 
-`HELP`, `STATUS`, `RADAR`, `CONFIG`, `ENGINEERING ON`, `ENGINEERING OFF`,
-`GATES`, `RAW`, `WIFI`, `MQTT`, `RESTART`. `WIFI` and `MQTT` only report that
-they arrive in Milestone 2.
+`HELP`, `STATUS`, `RADAR`, `CONFIG`, `SENSOR [LD2450|LD2410C]`, `ZONES`,
+`ENGINEERING ON|OFF`, `GATES`, `RAW`, `WIFI`, `KEY`, `MQTT`, `RESTART`.
 
 ## Documentation
 
 - [Architecture](docs/ARCHITECTURE.md)
+- [Web API](docs/API.md)
 - [Wiring](docs/WIRING.md)
 - [Hardware bring-up](docs/HARDWARE_BRINGUP.md)
 - [Testing](docs/TESTING.md)
 - [Dependencies](docs/DEPENDENCIES.md)
-- [Reuse of the Barista Controller web UI](docs/BARISTA_REUSE.md)
+- [Reuse of the Barista Controller](docs/BARISTA_REUSE.md)

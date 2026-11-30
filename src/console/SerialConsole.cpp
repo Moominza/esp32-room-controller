@@ -5,29 +5,13 @@
 #include "BoardConfig.h"
 #include "PinValidation.h"
 #include "Version.h"
+#include "system/ResetReason.h"
 
 namespace room
 {
 namespace
 {
-const char* resetReasonText(esp_reset_reason_t reason)
-{
-  switch (reason)
-  {
-    case ESP_RST_POWERON: return "power on";
-    case ESP_RST_EXT: return "external pin";
-    case ESP_RST_SW: return "software restart";
-    case ESP_RST_PANIC: return "panic";
-    case ESP_RST_INT_WDT: return "interrupt watchdog";
-    case ESP_RST_TASK_WDT: return "task watchdog";
-    case ESP_RST_WDT: return "other watchdog";
-    case ESP_RST_DEEPSLEEP: return "deep sleep wake";
-    case ESP_RST_BROWNOUT: return "brownout";
-    default: return "unknown";
-  }
-}
-
-const char* targetText(const ld2410::Measurement& m)
+const char* targetStateText(const ld2410::Measurement& m)
 {
   switch (m.targetState)
   {
@@ -48,6 +32,7 @@ const char* operationText(ld2410::Operation operation)
     case ld2410::Operation::ReadResolution: return "read resolution";
     case ld2410::Operation::EngineeringOn: return "engineering on";
     case ld2410::Operation::EngineeringOff: return "engineering off";
+    case ld2410::Operation::ReadTrackingMode: return "read tracking mode";
   }
   return "?";
 }
@@ -70,16 +55,18 @@ void SerialConsole::printBanner()
                 static_cast<unsigned long>(ESP.getFlashChipSize() / 1024),
                 static_cast<unsigned long>(ESP.getPsramSize() / 1024));
   Serial.printf("Reset reason: %s\n", resetReasonText(esp_reset_reason()));
+  Serial.printf("Local sensor type: %s\n", modelName(radar_.model()));
   printPins();
   Serial.println("Type HELP for commands.");
 }
 
 void SerialConsole::printPins()
 {
+  const bool hasOut = capabilitiesOf(radar_.model()).outPin;
   const PinAssignment pins[] = {
       {"Radar UART RX (from radar TX)", board::kRadarRxPin, PinDirection::Input, false},
       {"Radar UART TX (to radar RX)", board::kRadarTxPin, PinDirection::Output, false},
-      {"Radar OUT input", board::kRadarOutPin, PinDirection::Input, true},
+      {"Radar OUT input", hasOut ? board::kRadarOutPin : -1, PinDirection::Input, true},
       {"Alarm output (not driven yet)", board::kAlarmOutputPin, PinDirection::Output, true},
   };
   constexpr size_t count = sizeof(pins) / sizeof(pins[0]);
@@ -90,7 +77,7 @@ void SerialConsole::printPins()
     const PinIssue issue = checkPin(pins, count, i);
     if (pins[i].pin < 0)
     {
-      Serial.printf("  %-32s disabled", pins[i].name);
+      Serial.printf("  %-32s not used", pins[i].name);
     }
     else
     {
@@ -106,7 +93,7 @@ void SerialConsole::printPins()
                 static_cast<unsigned long>(board::kRadarBaud));
 }
 
-void SerialConsole::update(uint32_t nowMs)
+void SerialConsole::update(uint32_t nowMs, const SensorState& sensor)
 {
   const uint8_t* raw = nullptr;
   size_t rawLength = 0;
@@ -119,12 +106,12 @@ void SerialConsole::update(uint32_t nowMs)
   {
     if (input_.push(static_cast<char>(Serial.read())))
     {
-      execute(parseCommand(input_.line()), nowMs);
+      execute(parseCommand(input_.line()), nowMs, sensor);
     }
   }
 }
 
-void SerialConsole::execute(Command command, uint32_t nowMs)
+void SerialConsole::execute(Command command, uint32_t nowMs, const SensorState& sensor)
 {
   switch (command)
   {
@@ -134,19 +121,32 @@ void SerialConsole::execute(Command command, uint32_t nowMs)
       printHelp();
       break;
     case Command::Status:
-      printStatus(nowMs);
+      printStatus(nowMs, sensor);
       break;
     case Command::Radar:
-      printRadar(nowMs);
+      printRadar(nowMs, sensor);
       break;
     case Command::Config:
-      printConfig(nowMs);
+      printPins();
+      if (radar_.sensor().requestInfo(nowMs))
+      {
+        Serial.println("[radar] reading information from sensor...");
+      }
+      else
+      {
+        Serial.println("[radar] busy with another command, try again");
+      }
       break;
     case Command::EngineeringOn:
     case Command::EngineeringOff:
     {
       const bool enable = command == Command::EngineeringOn;
-      if (radar_.setEngineeringMode(enable, nowMs))
+      Ld2410Sensor* ld2410 = radar_.ld2410();
+      if (ld2410 == nullptr)
+      {
+        Serial.println("[radar] engineering mode does not exist on the LD2450");
+      }
+      else if (ld2410->setEngineeringMode(enable, nowMs))
       {
         Serial.printf("[radar] requesting engineering mode %s\n", enable ? "ON" : "OFF");
       }
@@ -157,17 +157,43 @@ void SerialConsole::execute(Command command, uint32_t nowMs)
       break;
     }
     case Command::Gates:
-      printGates();
+      printGates(sensor);
       break;
     case Command::Raw:
       Serial.println("[radar] capturing received bytes...");
       radar_.startRawCapture(nowMs);
       break;
+    case Command::Sensor:
+      Serial.printf("Local sensor type: %s. Change with SENSOR LD2450 or SENSOR LD2410C.\n",
+                    modelName(radar_.model()));
+      break;
+    case Command::SensorLd2450:
+      selectSensor(SensorModel::Ld2450);
+      break;
+    case Command::SensorLd2410c:
+      selectSensor(SensorModel::Ld2410c);
+      break;
+    case Command::Zones:
+      printZones(sensor);
+      break;
+    case Command::Key:
+    {
+      char key[kSetupKeySize];
+      if (settings::readSetupKey(key))
+      {
+        Serial.printf("Setup key (setup Wi-Fi password and web \"admin\" password): %s\n", key);
+      }
+      else
+      {
+        Serial.println("The setup key has not been generated yet");
+      }
+      break;
+    }
     case Command::Wifi:
-      Serial.println("[wifi] not implemented yet (Milestone 2)");
+      printWifi();
       break;
     case Command::Mqtt:
-      Serial.println("[mqtt] not implemented yet (Milestone 2)");
+      Serial.println("[mqtt] not part of this version");
       break;
     case Command::Restart:
       Serial.println("Restarting...");
@@ -180,32 +206,44 @@ void SerialConsole::execute(Command command, uint32_t nowMs)
   }
 }
 
+void SerialConsole::selectSensor(SensorModel model)
+{
+  if (model == radar_.model())
+  {
+    Serial.printf("The local sensor type is already %s\n", modelName(model));
+    return;
+  }
+  DeviceSettings device = shared_.device();
+  device.model = model;
+  if (!settings::saveDevice(device))
+  {
+    Serial.println("Could not store the sensor type");
+    return;
+  }
+  Serial.printf("Sensor type set to %s, restarting...\n", modelName(model));
+  shared_.requestRestart(200);
+}
+
 void SerialConsole::printHelp()
 {
   Serial.println("Commands:");
   Serial.println("  HELP             this list");
   Serial.println("  STATUS           system and connection status");
   Serial.println("  RADAR            current measurements and UART statistics");
-  Serial.println("  CONFIG           pin configuration; re-read radar settings");
-  Serial.println("  ENGINEERING ON   report per-gate energies");
-  Serial.println("  ENGINEERING OFF  return to basic reporting");
-  Serial.println("  GATES            per-gate energies and sensitivities");
+  Serial.println("  CONFIG           pin configuration; re-read sensor information");
+  Serial.println("  SENSOR [model]   show or set the sensor type (LD2450, LD2410C)");
+  Serial.println("  ZONES            room layout, target positions and zone states (LD2450)");
+  Serial.println("  ENGINEERING ON   report per-gate energies (LD2410C)");
+  Serial.println("  ENGINEERING OFF  return to basic reporting (LD2410C)");
+  Serial.println("  GATES            per-gate energies and sensitivities (LD2410C)");
   Serial.println("  RAW              hex dump of bytes received from the radar");
-  Serial.println("  WIFI             Wi-Fi status (Milestone 2)");
-  Serial.println("  MQTT             MQTT status (Milestone 2)");
+  Serial.println("  WIFI             Wi-Fi status and dashboard address");
+  Serial.println("  KEY              show the setup key / web password");
+  Serial.println("  MQTT             MQTT status (not part of this version)");
   Serial.println("  RESTART          restart the ESP32");
 }
 
-void SerialConsole::printRaw(const uint8_t* data, size_t length)
-{
-  Serial.printf("[radar] %u raw bytes:\n", static_cast<unsigned>(length));
-  for (size_t i = 0; i < length; i++)
-  {
-    Serial.printf("%02X%c", data[i], (i % 16 == 15 || i + 1 == length) ? '\n' : ' ');
-  }
-}
-
-void SerialConsole::printStatus(uint32_t nowMs)
+void SerialConsole::printStatus(uint32_t nowMs, const SensorState& sensor)
 {
   Serial.printf("Firmware: v%s\n", ROOM_FIRMWARE_VERSION);
   // millis() based; wraps after about 49.7 days.
@@ -214,58 +252,78 @@ void SerialConsole::printStatus(uint32_t nowMs)
                 static_cast<unsigned long>(ESP.getFreeHeap()),
                 static_cast<unsigned long>(ESP.getMinFreeHeap()));
   Serial.printf("Reset reason: %s\n", resetReasonText(esp_reset_reason()));
-  Serial.printf("Radar: %s\n", radar_.link().online() ? "online" : "OFFLINE");
-  Serial.println("Wi-Fi: not implemented yet");
-  Serial.println("MQTT: not implemented yet");
+  Serial.printf("Sensor: %s \"%s\" in \"%s\": %s, presence %s\n", modelName(sensor.info.model),
+                sensor.info.name, sensor.info.room, commName(sensor.comm),
+                presenceName(sensor.presence()));
+  printWifi();
 }
 
-void SerialConsole::printRadar(uint32_t nowMs)
+void SerialConsole::printWifi()
 {
-  const ld2410::Link& link = radar_.link();
-  if (link.online())
+  const NetworkStatus net = shared_.network();
+  Serial.printf("Wi-Fi: %s", net.mode);
+  if (net.connected)
   {
-    const ld2410::Measurement& m = link.measurement();
-    Serial.printf("Radar online, last frame %lu ms ago\n",
-                  static_cast<unsigned long>(link.ageMs(nowMs)));
-    Serial.printf("  Target state:        %s\n", targetText(m));
-    Serial.printf("  Moving target:       %u cm, energy %u\n", m.movingDistanceCm, m.movingEnergy);
-    Serial.printf("  Stationary target:   %u cm, energy %u\n", m.stationaryDistanceCm,
-                  m.stationaryEnergy);
-    Serial.printf("  Detection distance:  %u cm\n", m.detectionDistanceCm);
-    Serial.printf("  Reporting mode:      %s\n", m.engineering ? "engineering" : "basic");
-    if (m.hasAuxData)
+    Serial.printf(", %s, %d dBm, http://%s/ or http://%s.local/", net.ssid, net.rssi, net.ip,
+                  net.hostname);
+  }
+  Serial.println();
+  if (net.apOpen)
+  {
+    Serial.printf("Setup network: %s, http://%s/ (KEY shows the password)\n", net.apSsid, net.apIp);
+  }
+}
+
+void SerialConsole::printRadar(uint32_t nowMs, const SensorState& sensor)
+{
+  if (sensor.online())
+  {
+    Serial.printf("%s online, last frame %lu ms ago\n", modelName(sensor.info.model),
+                  static_cast<unsigned long>(nowMs - sensor.lastUpdateMs));
+    if (sensor.info.model == SensorModel::Ld2450)
     {
-      Serial.printf("  Light level:         %u, OUT state in frame: %u\n", m.lightLevel,
-                    m.outPinState);
+      Serial.printf("  Targets: %u\n", sensor.ld2450.targetCount());
+      for (uint8_t i = 0; i < ld2450::kMaxTargets; i++)
+      {
+        const ld2450::Target& t = sensor.ld2450.targets[i];
+        if (!t.present) continue;
+        Serial.printf("  T%u: x %d mm, y %d mm, distance %u mm, angle %.0f deg, speed %d cm/s\n",
+                      i + 1, t.xMm, t.yMm, ld2450::distanceMm(t), ld2450::angleDegrees(t),
+                      t.speedCmS);
+      }
+    }
+    else
+    {
+      const ld2410::Measurement& m = sensor.ld2410;
+      Serial.printf("  Target state:        %s\n", targetStateText(m));
+      Serial.printf("  Moving target:       %u cm, energy %u\n", m.movingDistanceCm, m.movingEnergy);
+      Serial.printf("  Stationary target:   %u cm, energy %u\n", m.stationaryDistanceCm,
+                    m.stationaryEnergy);
+      Serial.printf("  Detection distance:  %u cm\n", m.detectionDistanceCm);
+      Serial.printf("  Reporting mode:      %s\n", m.engineering ? "engineering" : "basic");
     }
   }
   else
   {
-    Serial.println("Radar OFFLINE: measurements unavailable");
-    printLinkHint();
+    Serial.printf("%s %s: measurements unavailable\n", modelName(sensor.info.model),
+                  commName(sensor.comm));
+    printLinkHint(sensor);
   }
-  const int out = radar_.outPinLevel();
-  if (out < 0)
+  if (sensor.outPin >= 0)
   {
-    Serial.println("  OUT pin:             not configured");
+    Serial.printf("  OUT pin (GPIO%d):     %s\n", board::kRadarOutPin, sensor.outPin ? "HIGH" : "LOW");
   }
-  else
-  {
-    Serial.printf("  OUT pin (GPIO%d):     %s\n", board::kRadarOutPin, out ? "HIGH" : "LOW");
-  }
-  Serial.printf(
-      "UART: %lu bytes, %lu data frames, %lu ACK frames, %lu invalid frames, %lu discarded bytes\n",
-      static_cast<unsigned long>(link.bytesReceived()),
-      static_cast<unsigned long>(link.validDataFrames()),
-      static_cast<unsigned long>(link.validAckFrames()),
-      static_cast<unsigned long>(link.invalidFrames()),
-      static_cast<unsigned long>(link.discardedBytes()));
-  printRadarInfo();
+  Serial.printf("UART: %lu bytes, %lu data frames, %lu ACK frames, %lu invalid frames\n",
+                static_cast<unsigned long>(sensor.stats.bytes),
+                static_cast<unsigned long>(sensor.stats.validFrames),
+                static_cast<unsigned long>(sensor.stats.ackFrames),
+                static_cast<unsigned long>(sensor.stats.invalidFrames));
+  printSensorInfo(sensor);
 }
 
-void SerialConsole::printRadarInfo()
+void SerialConsole::printSensorInfo(const SensorState& sensor)
 {
-  const ld2410::FirmwareInfo& fw = radar_.firmware();
+  const ld2410::FirmwareInfo& fw = sensor.firmware;
   if (fw.valid)
   {
     Serial.printf("Radar firmware: V%u.%02X.%08lX\n", fw.major, fw.minor,
@@ -276,14 +334,24 @@ void SerialConsole::printRadarInfo()
     Serial.println("Radar firmware: not read");
   }
 
-  switch (radar_.resolution())
+  if (sensor.info.model == SensorModel::Ld2450)
+  {
+    switch (sensor.trackingMode)
+    {
+      case ld2410::TrackingMode::Single: Serial.println("Tracking mode: single target"); break;
+      case ld2410::TrackingMode::Multi: Serial.println("Tracking mode: multiple targets"); break;
+      case ld2410::TrackingMode::Unknown: Serial.println("Tracking mode: not read"); break;
+    }
+    return;
+  }
+
+  switch (sensor.resolution)
   {
     case ld2410::Resolution::Cm75: Serial.println("Distance resolution: 0.75 m per gate"); break;
     case ld2410::Resolution::Cm20: Serial.println("Distance resolution: 0.20 m per gate"); break;
     case ld2410::Resolution::Unknown: Serial.println("Distance resolution: not read"); break;
   }
-
-  const ld2410::Parameters& p = radar_.parameters();
+  const ld2410::Parameters& p = sensor.parameters;
   if (!p.valid)
   {
     Serial.println("Radar parameters: not read");
@@ -299,102 +367,104 @@ void SerialConsole::printRadarInfo()
   }
 }
 
-void SerialConsole::printConfig(uint32_t nowMs)
+void SerialConsole::printGates(const SensorState& sensor)
 {
-  printPins();
-  if (radar_.requestInfo(nowMs))
+  if (!capabilitiesOf(sensor.info.model).distanceGates)
   {
-    Serial.println("[radar] reading settings from sensor...");
-  }
-  else
-  {
-    Serial.println("[radar] busy with another command, try again");
-  }
-}
-
-void SerialConsole::printGates()
-{
-  const ld2410::Link& link = radar_.link();
-  if (!link.online())
-  {
-    Serial.println("Radar OFFLINE: gate data unavailable");
+    Serial.println("The LD2450 has no distance gates");
     return;
   }
-  const ld2410::Measurement& m = link.measurement();
+  if (!sensor.online())
+  {
+    Serial.println("Radar unavailable: no gate data");
+    return;
+  }
+  const ld2410::Measurement& m = sensor.ld2410;
   if (!m.engineering)
   {
     Serial.println("Gate energies need engineering mode. Send: ENGINEERING ON");
     return;
   }
-  const ld2410::Parameters& p = radar_.parameters();
-  Serial.println("Gate | moving energy (sens) | stationary energy (sens)");
+  const ld2410::Parameters& p = sensor.parameters;
+  Serial.println("Gate  moving energy/sensitivity  stationary energy/sensitivity");
   for (uint8_t g = 0; g < ld2410::kMaxGates; g++)
   {
-    const bool hasMoving = g < m.movingGateCount;
-    const bool hasStationary = g < m.stationaryGateCount;
-    if (!hasMoving && !hasStationary)
-    {
-      break;
-    }
-    Serial.printf("  G%u |", g);
-    if (hasMoving)
-    {
-      Serial.printf("        %3u", m.movingGateEnergy[g]);
-    }
-    else
-    {
-      Serial.print("         --");
-    }
-    if (p.valid && g <= p.maxGate)
-    {
-      Serial.printf(" (%3u)    |", p.movingSensitivity[g]);
-    }
-    else
-    {
-      Serial.print(" ( --)    |");
-    }
-    if (hasStationary)
-    {
-      Serial.printf("        %3u", m.stationaryGateEnergy[g]);
-    }
-    else
-    {
-      Serial.print("         --");
-    }
-    if (p.valid && g <= p.maxGate)
-    {
-      Serial.printf(" (%3u)\n", p.stationarySensitivity[g]);
-    }
-    else
-    {
-      Serial.println(" ( --)");
-    }
+    if (g >= m.movingGateCount && g >= m.stationaryGateCount) break;
+    const bool known = p.valid && g <= p.maxGate;
+    Serial.printf("  G%u  %3d / %3d  %3d / %3d\n", g,
+                  g < m.movingGateCount ? m.movingGateEnergy[g] : -1,
+                  known ? p.movingSensitivity[g] : -1,
+                  g < m.stationaryGateCount ? m.stationaryGateEnergy[g] : -1,
+                  known ? p.stationarySensitivity[g] : -1);
   }
 }
 
-void SerialConsole::printLiveLine()
+void SerialConsole::printZones(const SensorState& sensor)
 {
-  const ld2410::Measurement& m = radar_.link().measurement();
-  const int out = radar_.outPinLevel();
-  Serial.printf("[radar] %-17s | move %4u cm e%3u | still %4u cm e%3u | detect %4u cm | OUT %s | %s\n",
-                targetText(m), m.movingDistanceCm, m.movingEnergy, m.stationaryDistanceCm,
-                m.stationaryEnergy, m.detectionDistanceCm, out < 0 ? "n/a" : (out ? "1" : "0"),
-                m.engineering ? "eng" : "basic");
+  if (!capabilitiesOf(sensor.info.model).tracking)
+  {
+    Serial.println("Zones need a tracking sensor (LD2450)");
+    return;
+  }
+  const RoomLayout layout = shared_.layout();
+  Serial.printf("Room %ld x %ld mm; sensor at %ld,%ld heading %d deg%s\n",
+                static_cast<long>(layout.widthMm), static_cast<long>(layout.depthMm),
+                static_cast<long>(layout.sensorXMm), static_cast<long>(layout.sensorYMm),
+                layout.headingDeg, layout.mirrorX ? ", mirrored" : "");
+  if (sensor.online())
+  {
+    for (uint8_t i = 0; i < ld2450::kMaxTargets; i++)
+    {
+      const ld2450::Target& t = sensor.ld2450.targets[i];
+      if (!t.present) continue;
+      const Point point = toRoom(layout, t.xMm, t.yMm);
+      Serial.printf("  T%u in room: %ld, %ld%s\n", i + 1, static_cast<long>(point.x),
+                    static_cast<long>(point.y), insideRoom(layout, point) ? "" : " (outside)");
+    }
+  }
+  bool any = false;
+  for (size_t i = 0; i < kMaxZones; i++)
+  {
+    if (!layout.zones[i].enabled) continue;
+    any = true;
+    Serial.printf("  Zone \"%s\": %s\n", layout.zones[i].name,
+                  presenceName(zonePresence(layout, i, sensor)));
+  }
+  if (!any) Serial.println("  No zones enabled");
 }
 
-void SerialConsole::printLinkHint()
+void SerialConsole::printLiveLine(const SensorState& sensor)
 {
-  const ld2410::Link& link = radar_.link();
-  if (link.bytesReceived() == 0)
+  if (sensor.info.model == SensorModel::Ld2450)
+  {
+    Serial.printf("[radar] LD2450 targets %u", sensor.ld2450.targetCount());
+    for (uint8_t i = 0; i < ld2450::kMaxTargets; i++)
+    {
+      const ld2450::Target& t = sensor.ld2450.targets[i];
+      if (!t.present) continue;
+      Serial.printf(" | T%u x %5d y %5d d %5u mm %4d cm/s", i + 1, t.xMm, t.yMm,
+                    ld2450::distanceMm(t), t.speedCmS);
+    }
+    Serial.println();
+    return;
+  }
+  const ld2410::Measurement& m = sensor.ld2410;
+  Serial.printf("[radar] %-17s | move %4u cm e%3u | still %4u cm e%3u | detect %4u cm | %s\n",
+                targetStateText(m), m.movingDistanceCm, m.movingEnergy, m.stationaryDistanceCm,
+                m.stationaryEnergy, m.detectionDistanceCm, m.engineering ? "eng" : "basic");
+}
+
+void SerialConsole::printLinkHint(const SensorState& sensor)
+{
+  if (sensor.stats.bytes == 0)
   {
     Serial.printf("  No bytes received. Check radar 5 V power, GND, and radar TX -> GPIO%d.\n",
                   board::kRadarRxPin);
   }
-  else if (!link.everReceived())
+  else if (sensor.comm == CommStatus::NeverSeen)
   {
-    Serial.printf(
-        "  %lu bytes but no valid data frame. Check baud rate, wiring and signal quality.\n",
-        static_cast<unsigned long>(link.bytesReceived()));
+    Serial.printf("  %lu bytes but no valid %s frame. Check the sensor type (SENSOR) and wiring.\n",
+                  static_cast<unsigned long>(sensor.stats.bytes), modelName(sensor.info.model));
   }
   else
   {
@@ -418,6 +488,15 @@ void SerialConsole::printSessionReport(const ld2410::SessionReport& report)
   if (!report.exitedConfig)
   {
     Serial.println("[radar] WARNING: sensor did not confirm leaving configuration mode");
+  }
+}
+
+void SerialConsole::printRaw(const uint8_t* data, size_t length)
+{
+  Serial.printf("[radar] %u raw bytes:\n", static_cast<unsigned>(length));
+  for (size_t i = 0; i < length; i++)
+  {
+    Serial.printf("%02X%c", data[i], (i % 16 == 15 || i + 1 == length) ? '\n' : ' ');
   }
 }
 }  // namespace room

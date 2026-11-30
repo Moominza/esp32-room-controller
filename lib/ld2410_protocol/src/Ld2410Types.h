@@ -69,4 +69,12 @@ enum class Resolution : uint8_t
   Cm75,
   Cm20
 };
+
+// LD2450 tracking mode (that sensor shares the command protocol).
+enum class TrackingMode : uint8_t
+{
+  Unknown,
+  Single,
+  Multi
+};
 }  // namespace ld2410

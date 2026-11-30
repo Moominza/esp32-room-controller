@@ -1,0 +1,7 @@
+{
+  "name": "room_core",
+  "version": "0.2.0",
+  "dependencies": {
+    "bblanchon/ArduinoJson": "7.4.3"
+  }
+}

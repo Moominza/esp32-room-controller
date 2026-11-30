@@ -1,63 +1,62 @@
 # Roadmap
 
-Legend: [x] done, [ ] open. "Done" for firmware behaviour means verified at the
-level stated.
+[x] done at the level stated, [ ] open.
 
-## Milestone 1 - Project and hardware bring-up (in progress)
+## Bring-up (done)
 
-- [x] PlatformIO project and toolchain
-- [x] Minimal radar firmware compiles
-- [x] Serial adapter found (CH340)
-- [x] Owner confirmed the board is a spare that may be overwritten
-- [x] Read chip type and flash size (ESP32-D0WD-V3, 4 MB)
-- [x] Back up the previous flash (local only)
-- [x] Upload firmware
-- [x] Verify serial console on hardware
-- [x] Radar UART at 256000 baud: commands acknowledged
-- [ ] **Blocked:** the connected sensor sends LD2450 frames, not LD2410C
-- [ ] Confirm valid LD2410C frames and live measurements
-- [ ] Confirm command reads (firmware, parameters, resolution)
-- [ ] Tag `v0.1.0-alpha`
+- [x] Project, toolchain, CI, private repository
+- [x] Board identified (ESP32-D0WD-V3, 4 MB), previous flash backed up
+- [x] Upload and serial console on hardware
 
-## Milestone 2 - Networking
+## Phase 1 - LD2450 commissioning
 
-- [ ] Wi-Fi manager (adapted from Barista, made non-blocking)
-- [ ] Configuration manager (NVS) with validation tests
-- [ ] First-boot access point and commissioning page
-- [ ] HTTP authentication (new; Barista has none)
-- [ ] MQTT manager with reconnect, Last Will and availability
+- [x] LD2450 data driver; LD2410C driver retained
+- [x] Selectable sensor type (verified on hardware)
+- [x] Live X/Y, speed, distance, count observed on hardware (one target)
+- [x] Dashboard ported from the Barista design
+- [x] Top-down view, room size, mounting orientation
+- [x] Four rectangular zones (verified against live data)
+- [x] Communication diagnostics
+- [x] Web login and firmware update over Wi-Fi
+- [ ] Walk test: distance accuracy, left/right orientation, zone edges
+- [ ] Two and three people on hardware
+- [ ] LD2450 firmware version and tracking mode (module does not answer)
+- [ ] Setup access point and captive portal on hardware
+- [ ] Wi-Fi outage and recovery on hardware
+- [ ] Physical sensor disconnect on hardware
 
-## Milestone 3 - Home Assistant
+## Phase 2 - Multi-sensor architecture
 
-- [ ] MQTT Discovery with MAC-based unique IDs
-- [ ] Basic radar entities; unavailable when radar is offline
-- [ ] Payload and discovery tests
+- [x] Common sensor model: id, name, room, model, transport, presence,
+      communication status, last update, model data
+- [x] Capability-driven interface
+- [ ] Sensor registry holding several sensors with persistent registration
+- [ ] LD2410C verified on hardware
 
-## Milestone 4 - Calibration
+## Phase 3 - Bluetooth sensors (after Phase 1 is validated)
 
-- [ ] Per-gate data over MQTT
-- [ ] Write sensitivities, max gates and timeout, with read-back verification
-- [ ] Bluetooth, resolution and factory reset (explicit confirmation)
-- [ ] Verify persistence across radar power cycles
+- [ ] Confirm LD2410B/C Bluetooth service, authentication and frame format;
+      check whether `ld2410::Link` can be reused
+- [ ] Choose the BLE stack; check flash and RAM (application partition is 74 %
+      full before Bluetooth, so the partition table will probably need changing)
+- [ ] Scan, add, remove, name, reconnect, per-sensor diagnostics
+- [ ] Store sensor passwords securely
+- [ ] Reliability with three connected sensors alongside Wi-Fi
 
-## Milestone 5 - Local dashboard
+This is a custom BLE client gateway, not an ESPHome Bluetooth proxy.
 
-- [ ] Port the Barista UI shell, styling and polling
-- [ ] Overview, Live radar, Calibration, Network, Diagnostics pages
-- [ ] Event log
-- [ ] Labelled recording sessions and CSV export for pet calibration
+## Phase 4 - Unified web interface
 
-## Milestone 6 - Reliability and security
+- [x] Overview, Live Tracking, Presence Sensors, Calibration, Network,
+      System Diagnostics
+- [ ] Bluetooth Devices page
+- [ ] LD2410C setting changes with read-back verification
+- [ ] Pet calibration recordings and CSV export
 
-- [ ] Watchdogs
-- [ ] Sensor, Wi-Fi and MQTT outage tests
-- [ ] OTA updates
-- [ ] Security review of configuration access
-- [ ] Alarm output manager (disabled by default) and its tests
-- [ ] Electrical interface and failure behaviour validated before any
-      connection to the Paradox MG5050
+## Later
 
-## Later (extension points only)
-
-LD2450, PIR input, BH1750, SHT40, contacts, digital inputs, relays, buzzer,
-status LEDs, Ethernet, Bluetooth proxy.
+- [ ] MQTT and Home Assistant discovery
+- [ ] Watchdogs and long-duration reliability tests
+- [ ] Alarm output, disabled by default, with a validated electrical interface
+      before any Paradox MG5050 connection
+- [ ] PIR, BH1750, SHT40, contacts, relays, buzzer, LEDs, Ethernet

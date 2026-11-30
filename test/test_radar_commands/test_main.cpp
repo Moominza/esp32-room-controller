@@ -163,6 +163,41 @@ void test_ack_timeout_across_millis_rollover()
   TEST_ASSERT_EQUAL(2, sent.size());
 }
 
+void test_gap_delays_the_next_command()
+{
+  Link link(1000);
+  Session session(capture, nullptr, 500, 100);
+  session.start(kReadAll, 1, 0);
+  TEST_ASSERT_EQUAL(1, sent.size());  // the first command is immediate
+  REPLY(sim::kEnableConfigAck, 10);
+  session.update(109);
+  TEST_ASSERT_EQUAL(1, sent.size());
+  REPLY(sim::kFirmwareAck, 109);  // a reply to a command not yet sent is ignored
+  TEST_ASSERT_FALSE(session.firmware().valid);
+  session.update(110);
+  TEST_ASSERT_EQUAL(2, sent.size());
+  REPLY(sim::kFirmwareAck, 120);
+  session.update(220);
+  REPLY(sim::kEndConfigAck, 230);
+  SessionReport report;
+  TEST_ASSERT_TRUE(session.takeReport(report));
+  TEST_ASSERT_TRUE(report.allSucceeded());
+}
+
+void test_tracking_mode_reply()
+{
+  const uint8_t data[] = {0x02, 0x00};
+  Ack ack;
+  ack.command = kCmdReadTrackingMode;
+  ack.data = data;
+  ack.length = sizeof(data);
+  TrackingMode mode = TrackingMode::Unknown;
+  TEST_ASSERT_TRUE(decodeTrackingMode(ack, mode));
+  TEST_ASSERT_TRUE(mode == TrackingMode::Multi);
+  ack.status = 1;
+  TEST_ASSERT_FALSE(decodeTrackingMode(ack, mode));
+}
+
 void test_truncated_parameter_reply_is_rejected()
 {
   const uint8_t data[] = {0xAA, 0x08, 0x08, 0x08, 50, 50};
@@ -185,6 +220,8 @@ int main(int, char**)
   RUN_TEST(test_silent_sensor_retries_then_tries_to_leave_config_mode);
   RUN_TEST(test_failed_operation_continues_with_the_next);
   RUN_TEST(test_ack_timeout_across_millis_rollover);
+  RUN_TEST(test_gap_delays_the_next_command);
+  RUN_TEST(test_tracking_mode_reply);
   RUN_TEST(test_truncated_parameter_reply_is_rejected);
   return UNITY_END();
 }
