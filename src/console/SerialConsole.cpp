@@ -108,6 +108,13 @@ void SerialConsole::printPins()
 
 void SerialConsole::update(uint32_t nowMs)
 {
+  const uint8_t* raw = nullptr;
+  size_t rawLength = 0;
+  if (radar_.takeRawCapture(nowMs, raw, rawLength))
+  {
+    printRaw(raw, rawLength);
+  }
+
   while (Serial.available() > 0)
   {
     if (input_.push(static_cast<char>(Serial.read())))
@@ -152,6 +159,10 @@ void SerialConsole::execute(Command command, uint32_t nowMs)
     case Command::Gates:
       printGates();
       break;
+    case Command::Raw:
+      Serial.println("[radar] capturing received bytes...");
+      radar_.startRawCapture(nowMs);
+      break;
     case Command::Wifi:
       Serial.println("[wifi] not implemented yet (Milestone 2)");
       break;
@@ -179,9 +190,19 @@ void SerialConsole::printHelp()
   Serial.println("  ENGINEERING ON   report per-gate energies");
   Serial.println("  ENGINEERING OFF  return to basic reporting");
   Serial.println("  GATES            per-gate energies and sensitivities");
+  Serial.println("  RAW              hex dump of bytes received from the radar");
   Serial.println("  WIFI             Wi-Fi status (Milestone 2)");
   Serial.println("  MQTT             MQTT status (Milestone 2)");
   Serial.println("  RESTART          restart the ESP32");
+}
+
+void SerialConsole::printRaw(const uint8_t* data, size_t length)
+{
+  Serial.printf("[radar] %u raw bytes:\n", static_cast<unsigned>(length));
+  for (size_t i = 0; i < length; i++)
+  {
+    Serial.printf("%02X%c", data[i], (i % 16 == 15 || i + 1 == length) ? '\n' : ' ');
+  }
 }
 
 void SerialConsole::printStatus(uint32_t nowMs)

@@ -1,6 +1,6 @@
 # Hardware bring-up
 
-## Findings on 2026-11-30
+## First inspection on 2026-11-30 (before upload)
 
 | Item | Result |
 |---|---|
@@ -17,10 +17,45 @@ A possible cause of the download failure: Barista drives LEDs on GPIO0 and GPIO2
 If the board is mounted on Barista hardware, that circuit may defeat automatic
 reset. This is unconfirmed.
 
-## If this board is part of the Barista machine
+## Results after the owner confirmed it is a spare board
 
-Do not flash it. Barista also uses GPIO4, GPIO16 and GPIO17 for front-panel
-LEDs, which conflicts with the radar wiring. Use a separate ESP32.
+The owner confirmed it is a spare development board, not connected to the coffee
+machine, and may be overwritten.
+
+| Item | Result (physical hardware) |
+|---|---|
+| Chip | ESP32-D0WD-V3, revision 3.0, 2 cores, 40 MHz crystal |
+| Flash | 4 MB |
+| PSRAM | None reported (the build does not enable PSRAM) |
+| Automatic reset | Intermittent: often needs several attempts before download mode is entered |
+| Flash backup | 4,194,304 bytes, checksum verified against the chip, kept in `backups/` (not in git) |
+| Upload | Successful, all segment hashes verified |
+| Serial console, 115200 baud | Boot banner, pin list and commands work |
+| Radar UART, 256000 baud | Bytes received and commands acknowledged on GPIO16/17 |
+| LD2410C data frames | **None. The connected sensor does not send LD2410C frames** |
+
+### The connected sensor behaves like an HLK-LD2450
+
+The stream consists of 30-byte frames `AA FF 03 00` + three 8-byte target slots
++ `55 CC`, which is the LD2450 tracking format. Example captured frame:
+
+```
+AA FF 03 00 9D 81 D7 82 00 00 4A 01 00 00 00 00
+00 00 00 00 00 00 00 00 00 00 00 00 55 CC
+```
+
+Decoded with the LD2450 layout: one target, x = +413 mm, y = 727 mm,
+speed 0, resolution 330 mm. Across captures x ranged from about -115 mm to
++424 mm with small speed values.
+
+Command replies seen: enable configuration (`FF 01 00 00 01 00 40 00`) and end
+configuration. No reply was seen to the firmware, parameter or resolution reads.
+The module marking has not been checked yet.
+
+## Entering download mode on this board
+
+`tool-esptoolpy` often reports `Wrong boot mode detected (0x13)`. Retry the
+command, or hold **BOOT** while it prints `Connecting...`.
 
 ## Procedure for a confirmed board
 
@@ -65,4 +100,5 @@ LEDs, which conflicts with the radar wiring. Use a separate ESP32.
 | Unplug radar TX | `OFFLINE` within about 2 s, measurements unavailable |
 | `CONFIG` | Radar firmware, resolution, gates and sensitivities |
 | `ENGINEERING ON`, `GATES` | Energies for G0-G8 |
+| `RAW` | LD2410C data frames start `F4 F3 F2 F1` and end `F8 F7 F6 F5` |
 | OUT pin | Follows presence (radar default configuration) |

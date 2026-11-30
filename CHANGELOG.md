@@ -18,6 +18,7 @@ Not tagged yet: hardware validation (Milestone 1) is still open.
 - Native tests using simulated radar frames.
 - GitHub Actions build and test workflow.
 - Documentation, including the Barista Controller reuse analysis.
+- `RAW` serial command: hex dump of bytes received from the radar.
 
 ### Fixed
 

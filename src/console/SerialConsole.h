@@ -33,5 +33,6 @@ private:
   void printConfig(uint32_t nowMs);
   void printPins();
   void printGates();
+  void printRaw(const uint8_t* data, size_t length);
 };
 }  // namespace room

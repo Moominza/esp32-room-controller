@@ -32,10 +32,20 @@ public:
   // Level of the radar OUT pin, or -1 if no pin is configured.
   int outPinLevel() const;
 
+  // Diagnostics: record the next received bytes as they arrive.
+  static constexpr size_t kRawCapacity = 256;
+  void startRawCapture(uint32_t nowMs);
+  // True once, when the buffer is full or the capture has run for one second.
+  bool takeRawCapture(uint32_t nowMs, const uint8_t*& data, size_t& length);
+
 private:
   HardwareSerial uart_;
   ld2410::Link link_;
   ld2410::Session session_;
+  uint8_t raw_[kRawCapacity] = {};
+  size_t rawLength_ = 0;
+  uint32_t rawStartMs_ = 0;
+  bool rawActive_ = false;
 
   static void writeToUart(const uint8_t* data, size_t length, void* context);
 };

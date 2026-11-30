@@ -3,9 +3,11 @@
 Firmware for an ESP32-WROOM-32 room controller using an HLK-LD2410C mmWave
 radar, intended to integrate locally with Home Assistant.
 
-**Status: v0.1.0-alpha, Milestone 1 in progress.** The firmware compiles and its
-protocol logic passes tests with simulated data. It has **not yet been run on
-hardware with a radar attached**.
+**Status: v0.1.0-alpha, Milestone 1 in progress.** The firmware runs on an
+ESP32-D0WD-V3 with a working serial console. The radar attached during bring-up
+sends **LD2450** frames, so **LD2410C communication has not been verified on
+hardware**; that logic is tested with simulated data only. See
+[docs/HARDWARE_BRINGUP.md](docs/HARDWARE_BRINGUP.md).
 
 This is an experimental device. It is not a certified security detector, it does
 not classify humans versus pets, and the LD2410C cannot report target height or
@@ -19,7 +21,7 @@ X/Y position.
 | Radar offline detection (1.5 s), UART frame counters | Simulated tests only |
 | Read radar firmware, resolution, gates, sensitivities, timeout | Simulated tests only |
 | Engineering mode on/off | Compiled, command logic simulated |
-| Serial console | Parser tested; not run on hardware |
+| Serial console | Verified on hardware |
 | Writing radar settings | Not implemented (Milestone 4) |
 | Wi-Fi, MQTT, Home Assistant, web UI, OTA, alarm output | Not implemented |
 
@@ -60,8 +62,8 @@ Details and cautions: [docs/WIRING.md](docs/WIRING.md). Pins are set in
 ## Serial commands
 
 `HELP`, `STATUS`, `RADAR`, `CONFIG`, `ENGINEERING ON`, `ENGINEERING OFF`,
-`GATES`, `WIFI`, `MQTT`, `RESTART`. `WIFI` and `MQTT` only report that they
-arrive in Milestone 2.
+`GATES`, `RAW`, `WIFI`, `MQTT`, `RESTART`. `WIFI` and `MQTT` only report that
+they arrive in Milestone 2.
 
 ## Documentation
 

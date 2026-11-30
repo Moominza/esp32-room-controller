@@ -32,7 +32,12 @@ void RadarDriver::update(uint32_t nowMs)
 {
   for (int i = 0; i < kMaxBytesPerUpdate && uart_.available() > 0; i++)
   {
-    link_.push(static_cast<uint8_t>(uart_.read()));
+    const uint8_t byte = static_cast<uint8_t>(uart_.read());
+    if (rawActive_ && rawLength_ < kRawCapacity)
+    {
+      raw_[rawLength_++] = byte;
+    }
+    link_.push(byte);
     ld2410::LinkEvent event;
     while ((event = link_.next(nowMs)) != ld2410::LinkEvent::None)
     {
@@ -59,6 +64,25 @@ bool RadarDriver::setEngineeringMode(bool enabled, uint32_t nowMs)
   const ld2410::Operation operation =
       enabled ? ld2410::Operation::EngineeringOn : ld2410::Operation::EngineeringOff;
   return session_.start(&operation, 1, nowMs);
+}
+
+void RadarDriver::startRawCapture(uint32_t nowMs)
+{
+  rawLength_ = 0;
+  rawStartMs_ = nowMs;
+  rawActive_ = true;
+}
+
+bool RadarDriver::takeRawCapture(uint32_t nowMs, const uint8_t*& data, size_t& length)
+{
+  if (!rawActive_ || (rawLength_ < kRawCapacity && nowMs - rawStartMs_ < 1000))
+  {
+    return false;
+  }
+  rawActive_ = false;
+  data = raw_;
+  length = rawLength_;
+  return true;
 }
 
 int RadarDriver::outPinLevel() const

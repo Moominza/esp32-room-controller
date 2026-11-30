@@ -53,6 +53,7 @@ Command parseCommand(const char* line)
       {"ENGINEERING ON", Command::EngineeringOn},
       {"ENGINEERING OFF", Command::EngineeringOff},
       {"GATES", Command::Gates},
+      {"RAW", Command::Raw},
       {"WIFI", Command::Wifi},
       {"MQTT", Command::Mqtt},
       {"RESTART", Command::Restart},

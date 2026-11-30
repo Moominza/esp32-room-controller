@@ -70,6 +70,7 @@ void test_commands_are_parsed()
   TEST_ASSERT_TRUE(parseCommand("engineering   on") == Command::EngineeringOn);
   TEST_ASSERT_TRUE(parseCommand("ENGINEERING OFF") == Command::EngineeringOff);
   TEST_ASSERT_TRUE(parseCommand("gates") == Command::Gates);
+  TEST_ASSERT_TRUE(parseCommand("raw") == Command::Raw);
   TEST_ASSERT_TRUE(parseCommand("wifi") == Command::Wifi);
   TEST_ASSERT_TRUE(parseCommand("mqtt") == Command::Mqtt);
   TEST_ASSERT_TRUE(parseCommand("restart") == Command::Restart);

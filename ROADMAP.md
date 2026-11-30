@@ -8,11 +8,13 @@ level stated.
 - [x] PlatformIO project and toolchain
 - [x] Minimal radar firmware compiles
 - [x] Serial adapter found (CH340)
-- [ ] **Blocked:** confirm which board may be flashed (the connected one runs
-      Barista Controller firmware)
-- [ ] Read chip type and flash size
-- [ ] Upload firmware
-- [ ] Verify serial console on hardware
+- [x] Owner confirmed the board is a spare that may be overwritten
+- [x] Read chip type and flash size (ESP32-D0WD-V3, 4 MB)
+- [x] Back up the previous flash (local only)
+- [x] Upload firmware
+- [x] Verify serial console on hardware
+- [x] Radar UART at 256000 baud: commands acknowledged
+- [ ] **Blocked:** the connected sensor sends LD2450 frames, not LD2410C
 - [ ] Confirm valid LD2410C frames and live measurements
 - [ ] Confirm command reads (firmware, parameters, resolution)
 - [ ] Tag `v0.1.0-alpha`

@@ -16,6 +16,7 @@ enum class Command
   EngineeringOn,
   EngineeringOff,
   Gates,
+  Raw,
   Wifi,
   Mqtt,
   Restart,

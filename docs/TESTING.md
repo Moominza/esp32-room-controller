@@ -19,6 +19,7 @@ MQTT payloads, Home Assistant discovery.
 
 ## Physical hardware tests
 
-None performed yet. Use the acceptance table in
-[HARDWARE_BRINGUP.md](HARDWARE_BRINGUP.md) and record results with the radar
-firmware version.
+Upload, boot, serial console and radar UART command acknowledgement were
+verified on 2026-11-30. LD2410C measurements have **not** been verified: the
+attached sensor sends LD2450 frames. Results and the acceptance table are in
+[HARDWARE_BRINGUP.md](HARDWARE_BRINGUP.md).
