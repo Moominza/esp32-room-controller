@@ -1,0 +1,86 @@
+#pragma once
+
+// Non-blocking command transaction:
+//   enable configuration -> requested operations -> end configuration
+// Each step waits for the matching ACK, with a timeout and one retry for the
+// enable/end steps. Only read commands and the engineering-mode toggle are
+// implemented; nothing here changes stored radar settings.
+
+#include "Ld2410Protocol.h"
+
+namespace ld2410
+{
+enum class Operation : uint8_t
+{
+  ReadFirmware,
+  ReadParameters,
+  ReadResolution,
+  EngineeringOn,
+  EngineeringOff
+};
+
+constexpr size_t kMaxOperations = 5;
+
+struct SessionReport
+{
+  bool enteredConfig = false;
+  bool exitedConfig = false;
+  size_t operationCount = 0;
+  Operation operations[kMaxOperations] = {};
+  bool succeeded[kMaxOperations] = {};
+
+  bool allSucceeded() const;
+};
+
+class Session
+{
+public:
+  using WriteFn = void (*)(const uint8_t* data, size_t length, void* context);
+
+  Session(WriteFn write, void* context, uint32_t ackTimeoutMs = 500)
+      : write_(write), context_(context), ackTimeoutMs_(ackTimeoutMs)
+  {
+  }
+
+  // Returns false if a transaction is already running or the list is invalid.
+  bool start(const Operation* operations, size_t count, uint32_t nowMs);
+  void onAck(const Ack& ack, uint32_t nowMs);
+  void update(uint32_t nowMs);
+
+  bool busy() const { return step_ != Step::Idle; }
+  // Returns true once after each completed transaction.
+  bool takeReport(SessionReport& out);
+
+  const FirmwareInfo& firmware() const { return firmware_; }
+  const Parameters& parameters() const { return parameters_; }
+  Resolution resolution() const { return resolution_; }
+
+private:
+  enum class Step : uint8_t
+  {
+    Idle,
+    Enable,
+    Run,
+    End
+  };
+
+  WriteFn write_;
+  void* context_;
+  uint32_t ackTimeoutMs_;
+  uint32_t sentMs_ = 0;
+  Step step_ = Step::Idle;
+  uint8_t attempt_ = 0;
+  size_t index_ = 0;
+  bool reportReady_ = false;
+  SessionReport report_;
+  FirmwareInfo firmware_;
+  Parameters parameters_;
+  Resolution resolution_ = Resolution::Unknown;
+
+  uint16_t expectedCommand() const;
+  void send(uint32_t nowMs);
+  void enter(Step step, uint32_t nowMs);
+  void finishOperation(bool success, uint32_t nowMs);
+  void finish();
+};
+}  // namespace ld2410

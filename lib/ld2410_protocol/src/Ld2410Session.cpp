@@ -1,0 +1,183 @@
+#include "Ld2410Session.h"
+
+namespace ld2410
+{
+namespace
+{
+uint16_t commandFor(Operation operation)
+{
+  switch (operation)
+  {
+    case Operation::ReadFirmware: return kCmdReadFirmware;
+    case Operation::ReadParameters: return kCmdReadParameters;
+    case Operation::ReadResolution: return kCmdReadResolution;
+    case Operation::EngineeringOn: return kCmdEngineeringOn;
+    case Operation::EngineeringOff: return kCmdEngineeringOff;
+  }
+  return 0;
+}
+}  // namespace
+
+bool SessionReport::allSucceeded() const
+{
+  if (!enteredConfig || !exitedConfig)
+  {
+    return false;
+  }
+  for (size_t i = 0; i < operationCount; i++)
+  {
+    if (!succeeded[i])
+    {
+      return false;
+    }
+  }
+  return true;
+}
+
+bool Session::start(const Operation* operations, size_t count, uint32_t nowMs)
+{
+  if (busy() || operations == nullptr || count == 0 || count > kMaxOperations)
+  {
+    return false;
+  }
+  report_ = SessionReport();
+  report_.operationCount = count;
+  for (size_t i = 0; i < count; i++)
+  {
+    report_.operations[i] = operations[i];
+  }
+  reportReady_ = false;
+  index_ = 0;
+  enter(Step::Enable, nowMs);
+  return true;
+}
+
+uint16_t Session::expectedCommand() const
+{
+  switch (step_)
+  {
+    case Step::Enable: return kCmdEnableConfig;
+    case Step::Run: return commandFor(report_.operations[index_]);
+    case Step::End: return kCmdEndConfig;
+    case Step::Idle: break;
+  }
+  return 0;
+}
+
+void Session::send(uint32_t nowMs)
+{
+  const uint8_t enableValue[2] = {0x01, 0x00};
+  const bool isEnable = step_ == Step::Enable;
+  uint8_t frame[kMaxCommandFrame];
+  const size_t length = buildCommand(expectedCommand(), isEnable ? enableValue : nullptr,
+                                     isEnable ? sizeof(enableValue) : 0, frame, sizeof(frame));
+  sentMs_ = nowMs;
+  if (length > 0 && write_ != nullptr)
+  {
+    write_(frame, length, context_);
+  }
+}
+
+void Session::enter(Step step, uint32_t nowMs)
+{
+  step_ = step;
+  attempt_ = 0;
+  send(nowMs);
+}
+
+void Session::finishOperation(bool success, uint32_t nowMs)
+{
+  report_.succeeded[index_] = success;
+  index_++;
+  enter(index_ < report_.operationCount ? Step::Run : Step::End, nowMs);
+}
+
+void Session::finish()
+{
+  step_ = Step::Idle;
+  reportReady_ = true;
+}
+
+void Session::onAck(const Ack& ack, uint32_t nowMs)
+{
+  if (!busy() || ack.command != (expectedCommand() & 0x00FF))
+  {
+    return;
+  }
+
+  const bool ok = ack.status == 0;
+  switch (step_)
+  {
+    case Step::Enable:
+      report_.enteredConfig = ok;
+      enter(ok ? Step::Run : Step::End, nowMs);
+      break;
+
+    case Step::Run:
+    {
+      bool success = ok;
+      switch (report_.operations[index_])
+      {
+        case Operation::ReadFirmware: success = decodeFirmware(ack, firmware_); break;
+        case Operation::ReadParameters: success = decodeParameters(ack, parameters_); break;
+        case Operation::ReadResolution: success = decodeResolution(ack, resolution_); break;
+        case Operation::EngineeringOn:
+        case Operation::EngineeringOff: break;
+      }
+      finishOperation(success, nowMs);
+      break;
+    }
+
+    case Step::End:
+      report_.exitedConfig = ok;
+      finish();
+      break;
+
+    case Step::Idle:
+      break;
+  }
+}
+
+void Session::update(uint32_t nowMs)
+{
+  if (!busy() || nowMs - sentMs_ < ackTimeoutMs_)
+  {
+    return;
+  }
+
+  if (step_ == Step::Run)
+  {
+    finishOperation(false, nowMs);
+    return;
+  }
+
+  if (attempt_ == 0)
+  {
+    attempt_ = 1;
+    send(nowMs);
+    return;
+  }
+
+  if (step_ == Step::Enable)
+  {
+    // The enable ACK may have been lost: still try to leave configuration mode,
+    // otherwise the sensor would stay silent.
+    enter(Step::End, nowMs);
+  }
+  else
+  {
+    finish();
+  }
+}
+
+bool Session::takeReport(SessionReport& out)
+{
+  if (!reportReady_)
+  {
+    return false;
+  }
+  reportReady_ = false;
+  out = report_;
+  return true;
+}
+}  // namespace ld2410
