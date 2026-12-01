@@ -73,6 +73,10 @@ updates selected, OTA deferred. Panel zone integration remains research.
 - [x] Physical Ethernet management checks: static address, authentication,
       malformed/idle-client rejection and status recovery
 - [ ] Diagnose cycling raw/PAI sessions from PAI logs; BabyWare still disconnected
+- [x] Owner-restored 0.4.0 comparison: idle management baseline passed;
+      code lockout also returned on the original sketch, and owner stopped PAI
+- [ ] Verify actual PAI version and applicable panel lockout/PC-communication
+      settings read-only before further panel-login attempts
 - [x] Temporary four-character gateway management key: provision on 0.5.2 and
       verify configured state survives USB-triggered restart
 - [x] Verify new management credential over Ethernet after reinstallation;

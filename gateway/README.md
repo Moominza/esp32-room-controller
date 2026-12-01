@@ -105,6 +105,46 @@ live panel; byte-integrity/load tests require an isolated serial peer.
 
 ## Commissioning observations, 2026-12-01
 
+### Owner-restored original sketch comparison
+
+The owner subsequently uploaded their original sketch through Arduino IDE,
+with their own management credential. Authenticated STATUS confirmed **0.4.0**,
+W5500, 192.168.0.160, UART/9600. The current credential is kept only in the
+ignored private local key file. The prepared application-only backup rollback
+image was not uploaded by this test; this is the owner's recompiled original.
+
+With PAI stopped, 7/7 authenticated requests across 30.59 s succeeded, with zero
+raw connections, write errors or observed uptime resets. The owner reported
+PAI had been stopped for about 10–20 minutes. That duration does not establish
+the actual panel lockout had cleared: its configured state/duration was not read.
+
+During a subsequent owner-started PAI retry, 19/19 management observations
+succeeded with no observed uptime reset or write error. TCP RX/UART TX each
+advanced 1,147 bytes; UART RX/TCP TX each advanced 999 bytes. Four raw connections
+were accepted and none rejected. At the end the raw client was disconnected.
+The owner's supplied log showed an installer-login attempt at 13:40:02.293 and
+a decoded code-lockout error at 13:40:02.377, followed by PAI interface shutdown.
+Its two logged outgoing and one incoming frame all had valid additive checksums.
+A later management read confirmed PAI disconnected and uptime advancing.
+
+Conclusion: the login failure persists on both firmware families; it is not
+confined to 0.5.x. This does not exonerate earlier changes as a possible initial
+trigger, because panel lockout state was not controlled between versions, nor
+does it identify why the panel entered lockout. The reviewed PAI parser has
+distinct error enums for code lockout (0x02) and invalid PC password (0x12).
+Do not infer a wrong PC password solely from the lockout error. Next evidence
+needed: installed PAI/add-on version, last-working configuration comparison
+without disclosure of credentials, and read-only confirmation of applicable
+panel lockout/PC-communication settings. Keep automatic login retries stopped;
+no additional code guesses, panel reset or programming writes were performed.
+
+Sources: [PAI error parser](https://github.com/ParadoxAlarmInterface/pai/blob/0f07579ed7f3f5683df3b957a918475a7ff6bcf5/paradox/hardware/spectra_magellan/parsers.py),
+[MGSP manufacturer guide](https://www.paradox.com/Firmware/MGSP_Installation_Guide_Rev_16.pdf)
+(PC communication and configurable keypad-lockout sections; exact installed
+panel applicability and relation to the observed serial denial remain to verify).
+
+### Diagnostic firmware history
+
 At the owner's subsequent request, 0.5.2 was uploaded and byte-verified, and a
 temporary short management credential provisioned via USB. A genuine
 1200-baud-triggered restart followed by STATUS confirmed fresh uptime, firmware

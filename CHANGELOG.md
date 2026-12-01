@@ -6,6 +6,11 @@ Versions follow [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- Original-sketch comparison recorded after the owner restored 0.4.0: management
+  baseline and observation requests passed, but PAI received code lockout again.
+  This narrows the investigation without proving the initial trigger or ruling
+  out an earlier regression; automatic login retries remain stopped.
+
 - Gateway 0.5.2 supports an explicit minimum-key-length build setting (default
   16, temporarily 4 at the owner's request). Panel/PAI credentials are separate;
   no credential values are committed. Helper and native authentication tests
