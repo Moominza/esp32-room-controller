@@ -62,6 +62,14 @@ This is a custom BLE client gateway, not an ESPHome Bluetooth proxy.
 
 Implementation waits for radar commissioning and the owner's decision.
 
+Owner authorized replacement of the Leonardo bridge on 2026-12-01; USB
+updates selected, OTA deferred. Panel zone integration remains research.
+
+- [x] Leonardo 0.5.1 diagnostic bridge source, separate build and native policy tests
+      ([build, operation and limits](gateway/README.md))
+- [ ] Isolated bridge byte-integrity/fault tests and full PAI/BabyWare regression
+- [ ] Install 0.5.1 via physical reset; verify repeated USB updates and EEPROM persistence
+
 - [x] Desk research: virtual zones, IP150 emulators, PAI
       ([findings](docs/paradox-integration.md))
 - [ ] Owner answers and read-only panel survey

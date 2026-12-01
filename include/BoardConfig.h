@@ -6,6 +6,20 @@
 #include <stddef.h>
 #include <stdint.h>
 
+// Leonardo Ethernet serial bridge. These defaults match the owner's v0.4.0.
+namespace gateway_board
+{
+constexpr uint8_t kEthernetCs = 10;
+constexpr uint8_t kSdCs = 4;
+constexpr uint32_t kPanelBaud = 9600;
+constexpr uint16_t kDataPort = 10001;
+constexpr uint16_t kAdminPort = 10002;
+constexpr uint8_t kMac[6] = {0x02, 0x50, 0x50, 0x00, 0x00, 0x01};
+constexpr uint8_t kIp[4] = {192, 168, 0, 160};
+constexpr uint8_t kRouter[4] = {192, 168, 0, 3};
+constexpr uint8_t kSubnet[4] = {255, 255, 255, 0};
+}
+
 // ESP32 GPIO that receives data from the radar (connect to LD2410C TX).
 #ifndef ROOM_RADAR_RX_PIN
 #define ROOM_RADAR_RX_PIN 16

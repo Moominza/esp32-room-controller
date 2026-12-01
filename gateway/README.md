@@ -1,0 +1,133 @@
+# Leonardo Ethernet gateway 0.5.1
+
+USB-updated transparent bridge, separate from the ESP32 radar firmware.
+This is a diagnostics milestone, not a detector-zone serial API or central
+room aggregation implementation. No alarm outputs, panel programming commands,
+web server, cloud service or OTA implementation are included.
+
+## Build and USB update
+
+From the repository root (`pio` may require its full Windows path):
+
+```powershell
+pio run -d gateway -e leonardo
+pio run -d gateway -e leonardo -t upload --upload-port COM7
+python scripts/gateway_status.py --serial COM7
+```
+
+COM7 is an observation from commissioning, not a fixed setting. Identify the
+board before upload. USB upload resets the bridge and interrupts PAI/BabyWare;
+they must reconnect. Normal operation does not wait for USB to be connected.
+An unattended remote USB host can run the same uploader, but this is not OTA.
+Keep a private flash/EEPROM backup before replacing deployed firmware.
+
+Board defaults live only in `include/BoardConfig.h`: MAC and static IP
+192.168.0.160, gateway/DNS 192.168.0.3, UART Serial1 at 9600 8N1, data TCP
+10001 and management TCP 10002, Ethernet CS 10 and SD CS 4. Confirm address
+availability before deploying another copy. W5100/W5200/W5500 detection is
+reported at runtime; link status can be unknown on hardware lacking support.
+
+## Operation and diagnostics
+
+- Port 10001 accepts one raw client. A second client is rejected, never spliced
+  into the active stream. PAI stays the serial owner and continues providing
+  BabyWare's emulated IP interface. No session idle timeout is imposed.
+- USB commands at 115200: `STATUS`, `HELP`, `SETKEY <key>`. USB does not echo
+  input or expose the stored key. Do not use a terminal configured to log keys.
+- Remote commands: `<key> STATUS\n` or `<key> HELP\n`. Remote management is
+  disabled until a valid key has been provisioned via USB. It is read-only.
+- Provision with `python scripts/gateway_status.py --serial COM7 --set-key`.
+  The prompt hides input. Stop PAI first: EEPROM writes are refused while a
+  raw data client is connected. Key length is 16–32 printable non-space ASCII
+  characters. A marker and CRC detect interrupted/corrupt storage. This format
+  uses EEPROM addresses 0–35; it does not migrate a v0.4.0 flash-embedded key.
+- Query management with `python scripts/gateway_status.py --host 192.168.0.160`.
+  Install pyserial for USB, or use PlatformIO's Python interpreter which
+  already provides it. No key is accepted through command-line arguments.
+  For a private local key file, append `--key-file PATH`; never commit that file.
+- No HTTP server: HTTP/JSON/help without authentication is rejected. Each
+  management connection accepts one bounded line and closes; incomplete input
+  expires after 3 s. Overlong/control-byte commands are never executed.
+
+STATUS reports firmware, detected Ethernet hardware/link, client occupancy,
+TCP/UART counters, discarded bytes, write errors, management rejection/timeouts,
+largest observed loop duration, application-entry reset flags and uptime.
+"Data client connected" is socket occupancy, not proof PAI has authenticated
+to the panel. "Panel status: not interpreted" is deliberate: zero received
+bytes cannot establish a healthy panel. AVR UART driver overflow is not counted
+by this version; the discarded counter only covers software-observed discards.
+Reset flags may already have been changed by the installed bootloader.
+
+## Timing, security and limitations
+
+Forwarding and diagnostics process bounded chunks. Replies are streamed in
+32-byte pieces rather than printing a whole status report synchronously. UART
+RX has 128 bytes; no-client data and bytes buffered before a new raw connection
+are discarded rather than replayed. Network failure can still lose bytes and
+requires PAI to recover its panel session. Exactly-once serial delivery is not
+claimed.
+
+Ethernet 2.0.2 `socketSend()` has waits not bounded by
+`EthernetClient::setConnectionTimeout()`. The reproducible post-build-setup
+script patches this project-local dependency to terminate free-space/SEND_OK
+waits after 40 ms, closing the socket on failure. This is a gateway-specific
+latency tradeoff; slow LAN acknowledgements can cause extra reconnects and
+must be measured under real PAI/BabyWare load. Driver SPI command waits are
+not all patched; a 2 s application watchdog provides a final reset path, not
+a guarantee of uninterrupted communication or bootloader recovery.
+
+The management key is sent in plaintext on the local network. EEPROM storage
+is not encrypted. Raw TCP 10001 remains unauthenticated to preserve the existing
+PAI bare transport. Restrict both ports to trusted local clients; do not forward
+them onto the internet. No firmware-signing or network-authentication upgrade
+is implied. Raw USB packet tracing was omitted because panel traffic can contain
+credentials. ECHO, BAUD, CLEAR and remote mode changes from v0.4.0 were omitted
+to keep this image a fixed UART bridge. Do not send test bytes to 10001 on a
+live panel; byte-integrity/load tests require an isolated serial peer.
+
+## Reproducible dependencies and validation
+
+- PlatformIO Atmel AVR 5.1.0; Arduino AVR framework package 5.2.0;
+  AVR toolchain 1.70300.191015.
+- Arduino Ethernet 2.0.2, source commit
+  `d5672b707a85874bf69a312b8dce11df710a14d3`, MIT, reviewed before use.
+  See `src/EthernetClient.cpp`, `src/socket.cpp`, `src/EthernetServer.cpp` and
+  `gateway/patch_ethernet.py`. Only project-local library files are patched.
+- New portable parser/key-validation/authentication/CRC/deadline tests run in
+  the existing native suite; CI builds this image alongside both ESP32 targets.
+- Current image: 21,368 bytes flash / 28,672 available; 1,756 bytes static RAM /
+  2,560 available. Remaining 804 bytes include stack/runtime needs, not a proven
+  stack margin. No claim of capacity for the full central gateway is made.
+
+## Commissioning observations, 2026-12-01
+
+Identified USB Leonardo ETH on COM7, VID 2A03/PID 8040; bootloader confirmed
+ATmega32U4 signature 1E9587. Private pre-update flash and EEPROM backups are in
+the ignored `backups/leonardo-before-0.5.0-20261201/` folder. The first 0.5.0
+image was uploaded and byte-verified, then enumerated as Arduino Leonardo on
+COM11 (VID 2341/PID 8036), because this build uses the standard Leonardo USB ID.
+
+Physical USB tests passed for STATUS, unknown-command rejection, overlong and
+embedded-NUL rejection, and subsequent STATUS recovery. Hardware reports W5500
+with link down, not the initially reported W5100. A new management key was
+provisioned without display and read back as configured; its value is in the
+ignored local `secrets.gateway-management.secret`, not in Git or documentation.
+
+Testing found the 0.5.0 application fed the watchdog during the core's
+1200-baud-touch reset, preventing USB bootloader entry. The 0.5.1 source stops
+feeding the watchdog for that request. Installing that correction requires a
+one-time physical RESET; corrected-image installation and repeat USB update
+verification are pending. No successful restart/persistence claim is made for
+the unsuccessful 0.5.0 reset attempt.
+
+Ethernet forwarding, management over TCP, PAI and BabyWare operation have not
+been verified with this image: the Ethernet link is down. No panel programming
+commands were sent. Do not treat the parser tests as a panel integration test.
+
+Required isolated bench checks before relying on this replacement: sustained
+bidirectional byte comparison at 9600, slow/rejected/silent clients, network
+disconnect/recovery, malformed/authenticated management load, USB host stalls,
+watchdog recovery on the actual bootloader, power interruption during key
+provisioning, and repeated PAI/BabyWare reconnects. Existing native tests do not
+prove these electrical or operational behaviours. Consult the main engineering
+review for the remaining supported-zone integration decision gates.
