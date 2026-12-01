@@ -6,6 +6,14 @@ Versions follow [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- Simulation-only supervised zone policy core with multiple sensor groups,
+  onset and hold timers, latched stale observations and immediate unavailable
+  state on member failure. Six native tests cover failure and recovery paths.
+  No network publisher, physical output or panel emulation is installed.
+- Dated Paradox test results record restored PAI 3.8.1 authentication with the
+  MG/SP alternate zero encoding, retained original Leonardo firmware and the
+  distinction between working communication and unestablished serial zone input.
+
 - Original-sketch comparison recorded after the owner restored 0.4.0: management
   baseline and observation requests passed, but PAI received code lockout again.
   This narrows the investigation without proving the initial trigger or ruling

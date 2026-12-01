@@ -60,6 +60,12 @@ This is a custom BLE client gateway, not an ESPHome Bluetooth proxy.
 
 ## Paradox integration (research, separate milestone)
 
+- [x] Restore PAI 3.8.1 authentication using the model-specific PC-password zero
+      encoding; owner log confirms online status. Original gateway 0.4.0 retained.
+- [x] First isolated software milestone: grouped zone policy and simulated output
+      with native failure/delay/recovery tests; no physical backend or network
+      publisher. [Current results and remaining gates](docs/paradox-test-results.md).
+
 Implementation waits for radar commissioning and the owner's decision.
 
 Owner authorized replacement of the Leonardo bridge on 2026-12-01; USB
@@ -75,7 +81,7 @@ updates selected, OTA deferred. Panel zone integration remains research.
 - [ ] Diagnose cycling raw/PAI sessions from PAI logs; BabyWare still disconnected
 - [x] Owner-restored 0.4.0 comparison: idle management baseline passed;
       code lockout also returned on the original sketch, and owner stopped PAI
-- [ ] Verify actual PAI version and applicable panel lockout/PC-communication
+- [x] Verify actual PAI version and applicable panel lockout/PC-communication
       settings read-only before further panel-login attempts
 - [x] Temporary four-character gateway management key: provision on 0.5.2 and
       verify configured state survives USB-triggered restart
