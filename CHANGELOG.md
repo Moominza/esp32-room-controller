@@ -14,7 +14,9 @@ Versions follow [Semantic Versioning](https://semver.org/).
   Hardware testing of the initial 0.5.0 image exposed a watchdog/USB-upload
   interaction; 0.5.1 corrects it. Physical recovery upload, a subsequent normal
   USB upload and EEPROM-key retention were verified on the identified board.
-  Ethernet reports W5500/link down; PAI/BabyWare regression remains pending.
+  Subsequent physical Ethernet tests verified link up, authenticated status and
+  malformed/idle-client handling. Bidirectional bytes were observed, but the
+  raw/PAI session cycles and BabyWare is disconnected; regression remains open.
 
 - ESP32-S3 (16 MB) support and default build environment.
 - LD2450 single/multi-target commands (`TRACK`, Calibration page) that report a

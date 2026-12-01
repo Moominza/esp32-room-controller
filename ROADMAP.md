@@ -70,6 +70,9 @@ updates selected, OTA deferred. Panel zone integration remains research.
 - [ ] Isolated bridge byte-integrity/fault tests and full PAI/BabyWare regression
 - [x] Install 0.5.1 via physical reset; verify normal subsequent USB update and
       EEPROM-key persistence across upload/restart (not power-loss testing)
+- [x] Physical Ethernet management checks: static address, authentication,
+      malformed/idle-client rejection and status recovery
+- [ ] Diagnose cycling raw/PAI sessions from PAI logs; BabyWare still disconnected
 
 - [x] Desk research: virtual zones, IP150 emulators, PAI
       ([findings](docs/paradox-integration.md))

@@ -124,9 +124,34 @@ unsuccessful 0.5.0 reset attempts did not establish persistence; the successful
 0.5.1 re-upload and fresh uptime did. This is update/restart persistence, not a
 power-interruption or watchdog-hang recovery test.
 
-Ethernet forwarding, management over TCP, PAI and BabyWare operation have not
-been verified with this image: the Ethernet link is down. No panel programming
-commands were sent. Do not treat the parser tests as a panel integration test.
+Subsequent Ethernet tests, after the owner connected the gateway and started
+PAI, confirmed W5500 link up at the same static address. Authenticated TCP
+STATUS worked with the previously provisioned key after the restart. Wrong-key,
+overlong and embedded-NUL requests were rejected; an incomplete management
+connection closed after 2.98 s, followed by successful authenticated STATUS.
+The response did not contain the key. These were physical network tests.
+
+During 14 status observations across 26.42 s, management requests all succeeded
+while the raw client repeatedly connected/disconnected. UART TX/TCP RX advanced
+370 bytes each; UART RX/TCP TX advanced 370 bytes each. There were no observed
+uptime resets or write errors. This proves byte forwarding occurred, not a
+successful panel session. At the end: four accepted and four rejected raw
+connections since restart; there were two new rejections and one new accepted
+connection during the observation. The gateway does not identify the requesting
+application, so attribution of every attempt to PAI is unproven.
+
+A later observation reported uptime 109 s, below the earlier 159 s, so a restart
+occurred between observation windows. Its cause is not established (owner
+reset/power interruption versus firmware/watchdog). Do not extrapolate the
+first window's zero observed resets into a continuous-stability claim.
+
+BabyWare 5.6.68 was inspected read-only and showed Disconnected; its displayed
+panel model/version may be cached. PAI reconnect logs are needed to diagnose the
+cycling before calling the bridge/PAI/BabyWare regression successful. Full
+bidirectional byte-integrity and fault-injection tests against an isolated peer
+also remain pending. No invented panel commands or programming writes were
+sent; PAI's existing traffic was forwarded. Private network counter snapshots
+are in ignored `captures/gateway/`, without credentials or raw panel packets.
 
 Required isolated bench checks before relying on this replacement: sustained
 bidirectional byte comparison at 9600, slow/rejected/silent clients, network
