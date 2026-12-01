@@ -12,8 +12,9 @@ Versions follow [Semantic Versioning](https://semver.org/).
   cover short keys under the explicit testing policy.
   Uploaded/byte-verified on the identified Leonardo; USB provisioning and key
   configuration persistence after restart passed. All 88 native tests, the
-  Leonardo build and the required ESP32 build passed. Network login remains
-  untested for this key because Ethernet is disconnected at the USB bench.
+  Leonardo build and the required ESP32 build passed. After reinstallation,
+  Ethernet management authentication passed (7/7 status requests); a raw client
+  continued reconnecting, so panel/PAI regression remains unresolved.
 
 - Leonardo Ethernet gateway 0.5.1: separate USB build, bounded USB/network
   diagnostics, EEPROM-provisioned management key, watchdog, project-local

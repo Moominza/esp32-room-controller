@@ -75,6 +75,8 @@ updates selected, OTA deferred. Panel zone integration remains research.
 - [ ] Diagnose cycling raw/PAI sessions from PAI logs; BabyWare still disconnected
 - [x] Temporary four-character gateway management key: provision on 0.5.2 and
       verify configured state survives USB-triggered restart
+- [x] Verify new management credential over Ethernet after reinstallation;
+      7/7 status requests succeeded, with raw-client reconnects still observed
 - [ ] Restore minimum 16 and a longer gateway key after the owner's testing period
 
 - [x] Desk research: virtual zones, IP150 emulators, PAI

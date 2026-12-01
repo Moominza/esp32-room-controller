@@ -112,8 +112,19 @@ temporary short management credential provisioned via USB. A genuine
 neither its previous nor new value is committed. The previously proposed 0.4.0
 comparison rollback was not performed. PAI's panel-communication credential and
 panel programming were not changed. Ethernet is disconnected at this bench,
-so actual TCP authentication with the new key is pending reinstallation.
+so actual TCP authentication with the new key initially awaited reinstallation.
 All 88 native tests passed, as did the Leonardo and ESP32 builds.
+
+After reinstallation, physical Ethernet authentication with that same private
+key file succeeded. Seven authenticated STATUS requests across 30.23 s all
+succeeded, with link up and no observed uptime reset or write error. Although
+intended as an idle observation, a raw client was active: accepted connections
+advanced from 3 to 5 during that window. Therefore this does not establish
+idle stability or a successful panel session. Only management requests were
+sent by this test; no raw-panel-port connection or login was initiated by it.
+The owner reports PAI's PASSWORD is unchanged from the last working setup;
+that value has not been independently verified. PAI/duplicate-client retries
+must be stopped before investigating the previously logged panel code lockout.
 
 Identified USB Leonardo ETH on COM7, VID 2A03/PID 8040; bootloader confirmed
 ATmega32U4 signature 1E9587. Private pre-update flash and EEPROM backups are in
