@@ -11,11 +11,11 @@ From the repository root (`pio` may require its full Windows path):
 
 ```powershell
 pio run -d gateway -e leonardo
-pio run -d gateway -e leonardo -t upload --upload-port COM7
-python scripts/gateway_status.py --serial COM7
+pio run -d gateway -e leonardo -t upload --upload-port COM11
+python scripts/gateway_status.py --serial COM11
 ```
 
-COM7 is an observation from commissioning, not a fixed setting. Identify the
+COM11 is an observation from commissioning, not a fixed setting. Identify the
 board before upload. USB upload resets the bridge and interrupts PAI/BabyWare;
 they must reconnect. Normal operation does not wait for USB to be connected.
 An unattended remote USB host can run the same uploader, but this is not OTA.
@@ -36,7 +36,7 @@ reported at runtime; link status can be unknown on hardware lacking support.
   input or expose the stored key. Do not use a terminal configured to log keys.
 - Remote commands: `<key> STATUS\n` or `<key> HELP\n`. Remote management is
   disabled until a valid key has been provisioned via USB. It is read-only.
-- Provision with `python scripts/gateway_status.py --serial COM7 --set-key`.
+- Provision with `python scripts/gateway_status.py --serial COM11 --set-key`.
   The prompt hides input. Stop PAI first: EEPROM writes are refused while a
   raw data client is connected. Key length is 16–32 printable non-space ASCII
   characters. A marker and CRC detect interrupted/corrupt storage. This format
@@ -116,9 +116,13 @@ ignored local `secrets.gateway-management.secret`, not in Git or documentation.
 Testing found the 0.5.0 application fed the watchdog during the core's
 1200-baud-touch reset, preventing USB bootloader entry. The 0.5.1 source stops
 feeding the watchdog for that request. Installing that correction requires a
-one-time physical RESET; corrected-image installation and repeat USB update
-verification are pending. No successful restart/persistence claim is made for
-the unsuccessful 0.5.0 reset attempt.
+one-time physical RESET. The corrected 0.5.1 image was subsequently uploaded
+and byte-verified. A further ordinary PlatformIO USB upload using the 1200-baud
+reset succeeded without pressing RESET; STATUS after that upload confirmed
+0.5.1, fresh uptime and management configuration retained in EEPROM. The early
+unsuccessful 0.5.0 reset attempts did not establish persistence; the successful
+0.5.1 re-upload and fresh uptime did. This is update/restart persistence, not a
+power-interruption or watchdog-hang recovery test.
 
 Ethernet forwarding, management over TCP, PAI and BabyWare operation have not
 been verified with this image: the Ethernet link is down. No panel programming

@@ -12,7 +12,9 @@ Versions follow [Semantic Versioning](https://semver.org/).
   Preserves the single-client 9600-baud raw bridge; no panel zone injection,
   cloud/OTA update or web server. See [gateway notes](gateway/README.md).
   Hardware testing of the initial 0.5.0 image exposed a watchdog/USB-upload
-  interaction; 0.5.1 source corrects it, with physical reset recovery pending.
+  interaction; 0.5.1 corrects it. Physical recovery upload, a subsequent normal
+  USB upload and EEPROM-key retention were verified on the identified board.
+  Ethernet reports W5500/link down; PAI/BabyWare regression remains pending.
 
 - ESP32-S3 (16 MB) support and default build environment.
 - LD2450 single/multi-target commands (`TRACK`, Calibration page) that report a
