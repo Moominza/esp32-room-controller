@@ -1,4 +1,4 @@
-# Leonardo Ethernet gateway 0.5.1
+# Leonardo Ethernet gateway 0.5.2
 
 USB-updated transparent bridge, separate from the ESP32 radar firmware.
 This is a diagnostics milestone, not a detector-zone serial API or central
@@ -38,8 +38,12 @@ reported at runtime; link status can be unknown on hardware lacking support.
   disabled until a valid key has been provisioned via USB. It is read-only.
 - Provision with `python scripts/gateway_status.py --serial COM11 --set-key`.
   The prompt hides input. Stop PAI first: EEPROM writes are refused while a
-  raw data client is connected. Key length is 16–32 printable non-space ASCII
-  characters. A marker and CRC detect interrupted/corrupt storage. This format
+  raw data client is connected. The default key policy is 16–32 printable
+  non-space ASCII characters. For the owner's temporary testing period, the
+  gateway build explicitly sets `GATEWAY_MIN_KEY_LENGTH=4` (maximum 32); the
+  portable validator still defaults to 16. No password is hardcoded in source.
+  To finish testing, provision a key of at least 16 characters, restore that
+  build setting to 16 and upload. A marker and CRC detect interrupted/corrupt storage. This format
   uses EEPROM addresses 0–35; it does not migrate a v0.4.0 flash-embedded key.
 - Query management with `python scripts/gateway_status.py --host 192.168.0.160`.
   Install pyserial for USB, or use PlatformIO's Python interpreter which
@@ -100,6 +104,16 @@ live panel; byte-integrity/load tests require an isolated serial peer.
   stack margin. No claim of capacity for the full central gateway is made.
 
 ## Commissioning observations, 2026-12-01
+
+At the owner's subsequent request, 0.5.2 was uploaded and byte-verified, and a
+temporary short management credential provisioned via USB. A genuine
+1200-baud-triggered restart followed by STATUS confirmed fresh uptime, firmware
+0.5.2 and management still configured. The private local key file was updated;
+neither its previous nor new value is committed. The previously proposed 0.4.0
+comparison rollback was not performed. PAI's panel-communication credential and
+panel programming were not changed. Ethernet is disconnected at this bench,
+so actual TCP authentication with the new key is pending reinstallation.
+All 88 native tests passed, as did the Leonardo and ESP32 builds.
 
 Identified USB Leonardo ETH on COM7, VID 2A03/PID 8040; bootloader confirmed
 ATmega32U4 signature 1E9587. Private pre-update flash and EEPROM backups are in

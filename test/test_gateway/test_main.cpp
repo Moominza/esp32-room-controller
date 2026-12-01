@@ -48,6 +48,18 @@ void test_crc_known_vector_and_corruption()
   const uint8_t changed[] = "123456780";
   TEST_ASSERT_NOT_EQUAL(gateway::crc16(value, 9), gateway::crc16(changed, 9));
 }
+void test_explicit_temporary_short_key_policy()
+{
+  TEST_ASSERT_FALSE(gateway::validKey("demo"));
+  TEST_ASSERT_TRUE(gateway::validKey("demo", 4));
+  TEST_ASSERT_FALSE(gateway::validKey("dem", 4));
+  TEST_ASSERT_FALSE(gateway::validKey("de mo", 4));
+  TEST_ASSERT_FALSE(gateway::validKey("demo", 0));
+  TEST_ASSERT_NULL(gateway::authenticate("demo STATUS", "demo"));
+  TEST_ASSERT_EQUAL_STRING("STATUS", gateway::authenticate("demo STATUS", "demo", 4));
+  TEST_ASSERT_NULL(gateway::authenticate("demX STATUS", "demo", 4));
+  TEST_ASSERT_NULL(gateway::authenticate("demoX STATUS", "demo", 4));
+}
 void test_timeout_rollover()
 {
   TEST_ASSERT_FALSE(gateway::expired(0x10, 0xFFFFFFF0, 33));
@@ -62,6 +74,7 @@ int main(int, char**)
   RUN_TEST(test_authentication_and_exact_key);
   RUN_TEST(test_key_policy);
   RUN_TEST(test_crc_known_vector_and_corruption);
+  RUN_TEST(test_explicit_temporary_short_key_policy);
   RUN_TEST(test_timeout_rollover);
   return UNITY_END();
 }

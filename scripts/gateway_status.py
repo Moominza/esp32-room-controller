@@ -1,6 +1,7 @@
 """Leonardo gateway v0.5: USB STATUS/key provisioning or authenticated TCP STATUS.
 
-No secrets in command-line arguments, files, log output or firmware source.
+No secrets in command-line arguments, log output or firmware source. Optional
+private local key files must never be committed.
 Requires pyserial for USB only. Never connect this tool to raw panel port 10001.
 """
 import argparse
@@ -23,8 +24,8 @@ def main():
     key = None
     if args.set_key or args.host:
         key = args.key_file.read_text().strip() if args.key_file else getpass.getpass("Management key (hidden): ")
-        if not 16 <= len(key) <= 32 or any(not 33 <= ord(c) <= 126 for c in key):
-            parser.error("Key must be 16-32 printable non-space ASCII characters")
+        if not 4 <= len(key) <= 32 or any(not 33 <= ord(c) <= 126 for c in key):
+            parser.error("Key must be 4-32 printable non-space ASCII characters; firmware policy may require 16")
     command = "SETKEY " + key if args.set_key else (key + " STATUS" if args.host else "STATUS")
     payload = (command + "\n").encode("ascii")
     if args.serial:

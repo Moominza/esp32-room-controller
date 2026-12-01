@@ -6,6 +6,15 @@ Versions follow [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- Gateway 0.5.2 supports an explicit minimum-key-length build setting (default
+  16, temporarily 4 at the owner's request). Panel/PAI credentials are separate;
+  no credential values are committed. Helper and native authentication tests
+  cover short keys under the explicit testing policy.
+  Uploaded/byte-verified on the identified Leonardo; USB provisioning and key
+  configuration persistence after restart passed. All 88 native tests, the
+  Leonardo build and the required ESP32 build passed. Network login remains
+  untested for this key because Ethernet is disconnected at the USB bench.
+
 - Leonardo Ethernet gateway 0.5.1: separate USB build, bounded USB/network
   diagnostics, EEPROM-provisioned management key, watchdog, project-local
   Ethernet send timeout patch and portable command/authentication tests.

@@ -14,7 +14,12 @@
 namespace
 {
 using namespace gateway_board;
-const char kVersion[] = "0.5.1";
+const char kVersion[] = "0.5.2";
+#ifndef GATEWAY_MIN_KEY_LENGTH
+#define GATEWAY_MIN_KEY_LENGTH 16
+#endif
+constexpr size_t kMinimumKeyLength = GATEWAY_MIN_KEY_LENGTH;
+static_assert(kMinimumKeyLength >= 4 && kMinimumKeyLength <= 32, "Invalid key length policy");
 EthernetServer dataServer(kDataPort), adminServer(kAdminPort);
 EthernetClient dataClient, adminClient;
 gateway::Line usbLine, adminLine;
@@ -51,7 +56,7 @@ void loadKey()
   if (EEPROM.read(0) != 0xA5 || record[32] != 0 ||
       record[33] != uint8_t(crc) || record[34] != uint8_t(crc >> 8)) return;
   memcpy(adminKey, record, 33);
-  if (!gateway::validKey(adminKey)) adminKey[0] = 0;
+  if (!gateway::validKey(adminKey, kMinimumKeyLength)) adminKey[0] = 0;
 }
 
 void storeKey(const char* key)
@@ -108,16 +113,16 @@ void status(bool usb)
 
 void command(const char* line, bool usb)
 {
-  const char* cmd = usb ? line : gateway::authenticate(line, adminKey);
+  const char* cmd = usb ? line : gateway::authenticate(line, adminKey, kMinimumKeyLength);
   if (!cmd) { ++authFailures; message(F("ERROR: Access denied\n"), usb); return; }
   if (!strcmp(cmd, "STATUS")) status(usb);
   else if (!strcmp(cmd, "HELP"))
-    message(usb ? F("STATUS\nHELP\nSETKEY <16-32 printable non-space characters>\n") :
+    message(usb ? F("STATUS\nHELP\nSETKEY <key: printable non-space characters>\n") :
                   F("STATUS\nHELP\n"), usb);
   else if (usb && !strncmp(cmd, "SETKEY ", 7)) {
     if (dataClient.connected()) message(F("ERROR: Stop data client before provisioning\n"), true);
-    else if (gateway::validKey(cmd + 7)) { storeKey(cmd + 7); message(F("OK: Key stored; value hidden\n"), true); }
-    else message(F("ERROR: Key must be 16-32 printable non-space characters\n"), true);
+    else if (gateway::validKey(cmd + 7, kMinimumKeyLength)) { storeKey(cmd + 7); message(F("OK: Key stored; value hidden\n"), true); }
+    else message(F("ERROR: Key rejected by configured length/character policy\n"), true);
   } else message(F("ERROR: Unknown command\n"), usb);
 }
 

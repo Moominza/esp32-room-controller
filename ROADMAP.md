@@ -73,6 +73,9 @@ updates selected, OTA deferred. Panel zone integration remains research.
 - [x] Physical Ethernet management checks: static address, authentication,
       malformed/idle-client rejection and status recovery
 - [ ] Diagnose cycling raw/PAI sessions from PAI logs; BabyWare still disconnected
+- [x] Temporary four-character gateway management key: provision on 0.5.2 and
+      verify configured state survives USB-triggered restart
+- [ ] Restore minimum 16 and a longer gateway key after the owner's testing period
 
 - [x] Desk research: virtual zones, IP150 emulators, PAI
       ([findings](docs/paradox-integration.md))

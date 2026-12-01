@@ -36,19 +36,19 @@ private:
   bool overflow_ = false;
 };
 
-inline bool validKey(const char* key)
+inline bool validKey(const char* key, size_t minimumLength = 16)
 {
   size_t n = strlen(key);
-  if (n < 16 || n > 32) return false;
+  if (minimumLength < 4 || minimumLength > 32 || n < minimumLength || n > 32) return false;
   for (size_t i = 0; i < n; ++i)
     if (key[i] < 33 || key[i] > 126) return false;
   return true;
 }
 
-inline const char* authenticate(const char* line, const char* key)
+inline const char* authenticate(const char* line, const char* key, size_t minimumLength = 16)
 {
   const char* space = strchr(line, ' ');
-  if (!validKey(key) || !space) return nullptr;
+  if (!validKey(key, minimumLength) || !space) return nullptr;
   size_t n = size_t(space - line), k = strlen(key);
   uint8_t difference = uint8_t(n ^ k);
   // Key comparison does not early-exit on a mismatched character.
