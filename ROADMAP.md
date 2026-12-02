@@ -66,6 +66,10 @@ This is a custom BLE client gateway, not an ESPHome Bluetooth proxy.
       [Evidence and limits](docs/infield-network-identification.md).
 - [x] Source-backed, opt-in MG5050 StartCommunication shape filter; live
       synthetic handshake reply validated. Panel password login remains blocked.
+- [x] Real InField StartCommunication round trip with source ID preserved;
+      manufacturer login-form inspection and a host-tested single-attempt filter.
+- [ ] Validate actual application authentication using the genuine InField login
+      packet; previous shape mismatches were blocked before password transmission.
 - [ ] Source-backed panel-login/inventory exchange and completed stable InField
       connection; firmware transfer remains blocked.
 

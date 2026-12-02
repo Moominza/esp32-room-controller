@@ -4,6 +4,7 @@ Wire layout/AES interoperability reference: ParadoxAlarmInterface/pai 3.8.1,
 paradox/connections/ip/parsers.py and paradox/lib/crypto.py (EPL-2.0).
 Default: only the exact legacy InitiateCommunication query reaches the panel.
 An opt-in additionally permits one strictly validated StartCommunication query.
+Separate opt-in permits one identity-matched application login per process.
 """
 from __future__ import annotations
 
@@ -104,11 +105,12 @@ def panel_identification(host: str, port: int, payload: bytes) -> bytes:
 
 
 def start_allowed(kind: int, command: int, payload: bytes) -> bool:
-    # PAI 3.8.1 hardware/parsers.py StartCommunication, restricted to Winload
-    # direct/IP sources with zero user ID. No password or write fields exist.
+    # PAI 3.8.1 hardware/parsers.py StartCommunication, zero user ID.
+    # Source ID is a one-byte field, not a command or credential. Preserve the
+    # genuine client's value unchanged; do not substitute another identity.
     return ((kind, command) == (4, 0) and len(payload) == 37
             and payload[:2] == b"\x5f\x20" and payload[2:33] == bytes(31)
-            and payload[33] in (1, 2) and payload[34:36] == bytes(2)
+            and payload[34:36] == bytes(2)
             and sum(payload[:-1]) % 256 == payload[-1])
 
 
@@ -122,6 +124,45 @@ def panel_start(host: str, port: int, payload: bytes) -> bytes:
     # they include the panel ID. No other model or bootloader is accepted.
     if sum(reply[:-1]) % 256 != reply[-1] or reply[0] >> 4 != 0 or reply[4] != 65:
         raise ValueError("Invalid MG5050 start response")
+    return reply
+
+
+def login_allowed(payload: bytes, passport: bytes, source: int) -> bool:
+    # PAI 3.8.1 spectra_magellan/parsers.py InitializeCommunication. Password
+    # bytes 10:12 remain opaque, are never logged, and are forwarded unchanged.
+    if not (len(payload) == 37 and len(passport) == 37 and payload[0] == 0
+            and payload[4] == 65 and payload[4:10] == passport[4:10]
+            and sum(payload[:-1]) % 256 == payload[-1]):
+        return False
+    # Manufacturer InField 5.6.75 ParadoxNetwork.dll, installer-login builder
+    # 0x620088: copy cached application buffer, insert PC password at 10:12;
+    # optional modem-response byte 12 and source 4 at byte 33. Preserve the
+    # real request. Unknown changes elsewhere never qualify as an echo.
+    echo = bytearray(passport)
+    echo[0] = 0
+    echo[10:12] = payload[10:12]
+    if payload[33] == 4:
+        echo[12] = payload[12]
+        echo[33] = 4
+    echo[-1] = sum(echo[:-1]) % 256
+    if payload == bytes(echo):
+        return True
+    return (payload[0] == 0
+            and payload[1:4] == bytes(3) and payload[4:10] == passport[4:10]
+            and payload[4] == 65 and payload[12] in (0, 0x19)
+            and payload[13:33] == bytes(20) and payload[33] == source
+            and payload[34:36] == bytes(2)
+            and sum(payload[:-1]) % 256 == payload[-1])
+
+
+def panel_login(host: str, port: int, payload: bytes, passport: bytes, source: int) -> bytes:
+    if not login_allowed(payload, passport, source):
+        raise ValueError("Blocked invalid login shape")
+    with socket.create_connection((host, port), timeout=3) as panel:
+        panel.sendall(payload)
+        reply = read_exact(panel, 37, timeout=3)
+    if sum(reply[:-1]) % 256 != reply[-1]:
+        raise ValueError("Invalid login reply checksum")
     return reply
 
 
@@ -181,7 +222,7 @@ class GatewayBaud:
 
 
 def handle(connection: socket.socket, password: bytes, host: str, port: int,
-           baud_controller=None, allow_start: bool = False) -> None:
+           baud_controller=None, allow_start: bool = False, login_budget=None) -> None:
     key = password
     authenticated = False
     identifications = 0
@@ -189,6 +230,8 @@ def handle(connection: socket.socket, password: bytes, host: str, port: int,
     unsupported_rate_requests = 0
     translated_variant_requests = 0
     starts = 0
+    passport = None
+    start_source = None
     deadline = time.monotonic() + 900
     for _ in range(256):
         if time.monotonic() >= deadline:
@@ -211,15 +254,38 @@ def handle(connection: socket.socket, password: bytes, host: str, port: int,
             print("IP authentication succeeded", flush=True)
             continue
         identification = canonical_identification(kind, command, payload)
+        if (kind, command) == (4, 0) and passport is not None and payload and payload[0] == 0:
+            if login_budget is None or login_budget[0] < 1 or not login_allowed(payload, passport, start_source):
+                print("Panel login blocked: opt-in, single-attempt budget or structure", flush=True)
+                if len(payload) == 37:
+                    print(f"Login structure: passport_match={payload[4:10] == passport[4:10]}; "
+                          f"prefix_padding_zero={payload[1:4] == bytes(3)}; "
+                          f"method_and_padding_zero={payload[13:33] == bytes(20)}; "
+                          f"metadata_recognized={payload[12] in (0, 0x19)}; "
+                          f"source_matches_start={payload[33] == start_source}; "
+                          f"zero_user={payload[34:36] == bytes(2)}; "
+                          f"checksum_valid={sum(payload[:-1]) % 256 == payload[-1]}", flush=True)
+                return
+            # Consume before I/O: a lost response must never cause another try.
+            login_budget[0] -= 1
+            reply = panel_login(host, port, payload, passport, start_source)
+            connection.sendall(encode(2, command, reply, key,
+                                     encrypted=encrypted, subcommand=header[6]))
+            if reply[0] != 0x10:
+                raise RuntimeError("Panel authentication did not succeed; server stopped without retry")
+            print("Panel authentication succeeded; writes and bootloader entry remain blocked", flush=True)
+            continue
         if allow_start and last_identification is not None and start_allowed(kind, command, payload):
             if starts:
                 print("Start handshake repeat blocked; no login retry", flush=True)
                 return
             starts += 1
+            print(f"StartCommunication client source ID: {payload[33]}", flush=True)
             reply = panel_start(host, port, payload)
+            passport, start_source = reply, payload[33]
             connection.sendall(encode(2, command, reply, key,
                                      encrypted=encrypted, subcommand=header[6]))
-            print("MG5050 start handshake reply received; panel login remains blocked", flush=True)
+            print("MG5050 start handshake reply received", flush=True)
             continue
         if identification is not None:
             if payload != IDENTIFY:
@@ -271,6 +337,12 @@ def handle(connection: socket.socket, password: bytes, host: str, port: int,
                 continue
         if (kind, command) in ((3, 0xf5), (4, 0)) and payload:
             print(f"Blocked serial command byte: 0x{payload[0]:02x}; length={len(payload)}", flush=True)
+            if payload[0] == 0x5f and len(payload) == 37:
+                print(f"Start structure: validation_20={payload[1] == 0x20}; "
+                      f"padding_nonzero_offsets={[i for i in range(2, 33) if payload[i]]}; "
+                      f"source_id={payload[33]}; "
+                      f"zero_user={payload[34:36] == bytes(2)}; "
+                      f"checksum_valid={sum(payload[:-1]) % 256 == payload[-1]}", flush=True)
             if payload[0] == 0x72 and last_identification is not None:
                 differences = [i for i, (a, b) in enumerate(zip(payload, last_identification)) if a != b]
                 print(f"Compared with last identification: same_length={len(payload)==len(last_identification)} changed_offsets={differences}", flush=True)
@@ -295,7 +367,9 @@ def main() -> None:
                         help="Experimentally negotiate actual gateway UART rates with read-back")
     parser.add_argument("--gateway-key-file", type=Path)
     parser.add_argument("--start-handshake", action="store_true",
-                        help="Allow one source-validated MG5050 start query, never password login")
+                        help="Allow one validated MG5050 start query; does not itself enable login")
+    parser.add_argument("--login-once", action="store_true",
+                        help="Allow one identity-matched normal MG5050 authentication attempt per process")
     args = parser.parse_args()
     password = args.key_file.read_bytes().strip()
     if not 4 <= len(password) <= 32:
@@ -304,7 +378,10 @@ def main() -> None:
         parser.error("Lifetime must be 1-1800 seconds")
     if args.negotiate_baud and args.gateway_key_file is None:
         parser.error("Baud negotiation requires gateway key file for actual setting verification")
+    if args.login_once and not args.start_handshake:
+        parser.error("Single login requires validated start handshake")
     controller = GatewayBaud(args.gateway, args.gateway_key_file) if args.negotiate_baud else None
+    login_budget = [1] if args.login_once else None
     with socket.socket() as server:
         server.bind((args.bind, args.port))
         server.listen(1)
@@ -324,7 +401,7 @@ def main() -> None:
                     continue
                 try:
                     handle(connection, password, args.gateway, args.gateway_port, controller,
-                           args.start_handshake)
+                           args.start_handshake, login_budget)
                 except (OSError, EOFError, ValueError):
                     # Exceptions may embed packet/key material; never log their text.
                     print("Session ended: transport or validation failure", flush=True)

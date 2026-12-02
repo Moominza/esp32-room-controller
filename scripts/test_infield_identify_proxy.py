@@ -48,14 +48,14 @@ class ProxyTests(unittest.TestCase):
             self.assertFalse(proxy.identification_allowed(3, 0xf5, bytes(altered)))
         self.assertFalse(proxy.identification_allowed(3, 0xf5, proxy.IDENTIFY * 2))
 
-    def session(self, first, after=None, controller=None, allow_start=False):
+    def session(self, first, after=None, controller=None, allow_start=False, login_budget=None):
         client, server = socket.socketpair()
         client.settimeout(2)
         errors = []
         def run():
             try:
                 with server:
-                    proxy.handle(server, b"demo", "unused.invalid", 10001, controller, allow_start)
+                    proxy.handle(server, b"demo", "unused.invalid", 10001, controller, allow_start, login_budget)
             except Exception as error:
                 errors.append(type(error).__name__)
         worker = threading.Thread(target=run)
@@ -190,7 +190,7 @@ class ProxyTests(unittest.TestCase):
             changed = bytearray(start)
             changed[index] ^= 0x80
             changed[-1] = sum(changed[:-1]) % 256
-            if index != 36:
+            if index not in (33, 36):
                 self.assertFalse(proxy.start_allowed(4, 0, bytes(changed)))
         self.assertFalse(proxy.start_allowed(3, 0xf5, start))
         def after(client, key):
@@ -212,6 +212,84 @@ class ProxyTests(unittest.TestCase):
         with patch.object(proxy, "panel_start", return_value=b"start reply") as panel:
             self.session(proxy.encode(3, 0xf0, b"demo", b"demo"), enabled, allow_start=True)
             panel.assert_called_once_with("unused.invalid", 10001, start)
+
+    def test_login_matches_passport_and_consumes_process_budget(self):
+        passport = bytearray(37)
+        passport[4:10] = bytes([65, 7, 1, 12, 0x12, 0x34])
+        login = bytearray(37)
+        login[4:10] = passport[4:10]
+        login[10:12] = b"\x12\x34"  # Fictional test credential.
+        login[12] = 0x19
+        login[33] = 2
+        login[-1] = sum(login[:-1]) % 256
+        login = bytes(login)
+        passport = bytes(passport)
+        self.assertTrue(proxy.login_allowed(login, passport, 2))
+        for index in (0, 1, 4, 5, 8, 13, 14, 18, 32, 33, 34):
+            changed = bytearray(login)
+            changed[index] ^= 0x80
+            changed[-1] = sum(changed[:-1]) % 256
+            self.assertFalse(proxy.login_allowed(bytes(changed), passport, 2))
+        start = b"\x5f\x20" + bytes(31) + b"\x02\x00\x00\x81"
+        def after(client, key):
+            for query in (proxy.IDENTIFY, start, login):
+                client.sendall(proxy.encode(4, 0, query, key))
+                proxy.read_message(client, key)
+            client.sendall(proxy.encode(4, 0, login, key))
+            self.assertEqual(client.recv(1), b"")
+        budget = [1]
+        with patch.object(proxy, "panel_start", return_value=passport):
+            with patch.object(proxy, "panel_login", return_value=b"\x10" + bytes(36)) as panel:
+                self.session(proxy.encode(3, 0xf0, b"demo", b"demo"), after,
+                             allow_start=True, login_budget=budget)
+                panel.assert_called_once_with("unused.invalid", 10001, login, passport, 2)
+        self.assertEqual(budget, [0])
+
+    def test_failed_or_lost_login_reply_never_retries(self):
+        passport = bytearray(37)
+        passport[4] = 65
+        login = bytearray(passport)
+        login[12] = 0x19
+        login[33] = 2
+        login[-1] = sum(login[:-1]) % 256
+        start = b"\x5f\x20" + bytes(31) + b"\x02\x00\x00\x81"
+        queries = [(3, 0xf0, b"demo"), (4, 0, proxy.IDENTIFY),
+                   (4, 0, start), (4, 0, bytes(login))]
+        frames = [(proxy.encode(kind, cmd, payload, b"demo")[:16], payload)
+                  for kind, cmd, payload in queries]
+        for failure, expected in ((TimeoutError(), TimeoutError),
+                                  (b"\x70" + bytes(36), RuntimeError)):
+            budget = [1]
+            with patch.object(proxy, "read_message", side_effect=frames):
+                with patch.object(proxy, "panel_identification", return_value=b"ident"):
+                    with patch.object(proxy, "panel_start", return_value=bytes(passport)):
+                        with patch.object(proxy, "panel_login") as panel:
+                            if isinstance(failure, Exception):
+                                panel.side_effect = failure
+                            else:
+                                panel.return_value = failure
+                            with self.assertRaises(expected):
+                                proxy.handle(Mock(), b"demo", "unused.invalid", 10001,
+                                             allow_start=True, login_budget=budget)
+                            panel.assert_called_once()
+            self.assertEqual(budget, [0])
+
+    def test_manufacturer_login_echo_cannot_change_cached_fields(self):
+        passport = bytearray(range(37))
+        passport[0] = 0
+        passport[4] = 65
+        passport[-1] = sum(passport[:-1]) % 256
+        login = bytearray(passport)
+        login[10:12] = b"\x12\x34"
+        login[12] = 0x55  # Synthetic modem-response metadata, not a credential.
+        login[33] = 4
+        login[-1] = sum(login[:-1]) % 256
+        self.assertTrue(proxy.login_allowed(bytes(login), bytes(passport), 0))
+        for index in list(range(1, 10)) + list(range(13, 33)) + [34, 35]:
+            altered = bytearray(login)
+            altered[index] ^= 0x80
+            altered[-1] = sum(altered[:-1]) % 256
+            self.assertFalse(proxy.login_allowed(bytes(altered), bytes(passport), 0))
 
 
 if __name__ == "__main__":

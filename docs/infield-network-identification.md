@@ -83,7 +83,7 @@ blocked in that run. Inspection of the exact PAI 3.8.1
 [StartCommunication parser](https://github.com/ParadoxAlarmInterface/pai/blob/3.8.1/paradox/hardware/parsers.py)
 identified the application handshake. The opt-in `--start-handshake` now allows
 one strictly validated request after identification: opcode 5F, validation 20,
-31 zero padding bytes, Winload source 1/2, zero user ID and correct checksum.
+31 zero padding bytes, the client's source ID preserved, zero user ID and correct checksum.
 The response must be a checksum-valid legacy MG5050 application reply. No reply
 contents or panel ID are logged. Authentication remains blocked; the option
 does not authorize a bootloader entry or any settings/firmware write.
@@ -94,6 +94,45 @@ the original gateway, not that the full InField login/inventory now works.
 The host suite checks default rejection, strict shape validation, opt-in
 acceptance and rejection of a second start request. Native regression passed
 94/94 and the ESP32 build completed without compiler warnings.
+
+### Real InField start and bounded login preparation
+
+The first live start trial was blocked because InField used source ID 0 rather
+than PAI's usual 1/2. Source ID is a defined byte field in StartCommunication;
+the filter now preserves it unchanged instead of restricting it to PAI's choices.
+All other shape/checksum restrictions remain. The subsequent real InField
+request passed, received an actual validated MG5050 reply and proceeded to a
+37-byte opcode-00 authentication request. The filter blocked that request, and
+InField displayed error 82. This specific failure was caused by the local filter;
+it is not evidence of failed serial wiring or a rejected panel password.
+
+The initial opt-in authentication validator accepted PAI's reconstructed,
+mostly-zero InitializeCommunication form. Actual InField matched the returned
+panel identity and checksum but differed in connection metadata, so it remained
+blocked; no password was sent to the panel in that trial.
+
+Read-only inspection of installed InField 5.6.75's ParadoxNetwork.dll identified
+the installer-login builder at virtual address 0x620088. It copies a cached
+application buffer, inserts the PC password at offsets 10/11, and conditionally
+sets modem-response metadata at offset 12 and source ID 4 at offset 33. This is
+implementation evidence for that installed version, not an official documented
+integration contract or proof of firmware-transfer support. No manufacturer
+binary was modified or redistributed.
+
+`--start-handshake --login-once` now additionally permits one normal application
+authentication attempt per adapter process. It accepts either the strict PAI
+form or an exact echo of the real start reply, allowing only those specific
+credential/metadata changes and a recalculated checksum. Password bytes are
+opaque and forwarded unchanged; the adapter does not translate or guess codes.
+All other cached fields must match. The budget is consumed before network I/O;
+a lost reply cannot trigger a second attempt. A negative reply stops the server.
+No settings/output/reset/bootloader/firmware command is enabled by this option.
+This manufacturer-form authentication path is prepared and host-tested; its live
+result remains pending at this checkpoint.
+
+Seventeen host tests now include exact echo validation, matching panel identity,
+single-use process budget, negative authentication and lost-reply behavior. The
+94 native regressions passed again. The prior ESP32 build remains unchanged.
 
 ## Earlier checkpoints (historical)
 

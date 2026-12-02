@@ -6,6 +6,13 @@ Versions follow [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- Real InField MG5050 start handshake verified with original client source ID.
+  Optional single-attempt application login checks panel identity and either
+  PAI's form or the installed InField library's exact cached-reply form. No
+  password login reached the panel in the initial filtered trials; the revised
+  manufacturer form awaits live validation. Seventeen host tests pass, including
+  failure/no-retry cases; output, reset and firmware traffic stays blocked.
+
 - InField baud experiment: authenticated control and read-back of the original
   Leonardo UART, actual InField fallback to 9600, and verified session-end
   restoration. Narrow identification variant translation reaches Product Login;
