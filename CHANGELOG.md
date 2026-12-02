@@ -6,6 +6,19 @@ Versions follow [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- Real InField application authentication now succeeds through canonical PAI
+  login translation. Its following opcode-50 read was blocked; inventory and
+  complete InField stability remain unverified. Optional read forwarding is
+  restricted to eight known RAM status blocks after authentication; arbitrary
+  EEPROM, writes and resets remain blocked. Twenty host tests, 94 native tests
+  and the ESP32 build passed.
+
+- Optional canonical MG5050 application-login translation after real InField
+  metadata also failed the narrow echo filter. Only the matched panel identity
+  and unchanged PC-password bytes populate PAI's established login layout;
+  extra metadata is discarded. Eighteen host tests pass. Live authentication
+  and a completed InField session remain pending; no writes are enabled.
+
 - Real InField MG5050 start handshake verified with original client source ID.
   Optional single-attempt application login checks panel identity and either
   PAI's form or the installed InField library's exact cached-reply form. No

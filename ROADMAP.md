@@ -68,8 +68,18 @@ This is a custom BLE client gateway, not an ESPHome Bluetooth proxy.
       synthetic handshake reply validated. Panel password login remains blocked.
 - [x] Real InField StartCommunication round trip with source ID preserved;
       manufacturer login-form inspection and a host-tested single-attempt filter.
-- [ ] Validate actual application authentication using the genuine InField login
-      packet; previous shape mismatches were blocked before password transmission.
+- [x] Validate actual application authentication using InField's supplied PC
+      credential via canonical translation; prior raw-shape mismatches stayed blocked.
+- [x] Host-tested canonical normal application-login translation, retaining only
+      matched identity and opaque PC credential; extra client metadata discarded.
+- [x] Live validation of canonical login. Source-backed inventory exchanges remain
+      open; no reset/bootloader/firmware-write forwarding is enabled.
+- [x] Actual canonical application login: real InField credentials accepted by
+      MG5050, opcode-10 response checksum validated. No credential values logged.
+- [x] Host-tested read filter for known RAM status blocks 8000..8007 only,
+      requiring successful panel authentication and bounded read count.
+- [ ] Observe InField's next read address, validate inventory and a sustained
+      actual InField session. Successful login alone does not complete this gate.
 - [ ] Source-backed panel-login/inventory exchange and completed stable InField
       connection; firmware transfer remains blocked.
 

@@ -2,7 +2,7 @@
 
 Date: 2026-12-02. Identification only; NOT an upgrade implementation.
 
-## Current checkpoint: actual baud fallback verified
+## Current checkpoint: baud fallback and application login verified
 
 This section supersedes the earlier checkpoint details below. Full InField
 device inventory and a stable authenticated InField panel session remain open.
@@ -133,6 +133,58 @@ result remains pending at this checkpoint.
 Seventeen host tests now include exact echo validation, matching panel identity,
 single-use process budget, negative authentication and lost-reply behavior. The
 94 native regressions passed again. The prior ESP32 build remains unchanged.
+
+### Canonical application-login translation (live validation pending)
+
+A later retry passed the IP password check and real StartCommunication, but
+the proposed exact-echo login filter also rejected InField's metadata. The
+packet matched the panel identity and checksum, but neither the reconstructed
+PAI form nor the restricted echo form. No panel password attempt occurred in
+those blocked runs. The earlier echo hypothesis is therefore insufficient for
+this actual request; it must not be presented as a proven InField packet model.
+
+The separately opt-in `--canonical-login` path avoids forwarding that metadata.
+It accepts only an opcode-00, checksum-valid 37-byte client login with zero
+prefix padding/user ID and identity matching the actual MG5050 start reply.
+It copies only the opaque PC-password bytes at manufacturer-verified offsets
+10/11 and builds the normal PAI 3.8.1 application-login request: matching
+product/firmware/panel ID, metadata 19, source Winload_IP (2), zero user code,
+zero remaining padding, correct checksum. No additional client metadata reaches
+the panel. This is explicit protocol translation, not transparent forwarding
+or a claim that an unknown requested mode has been implemented. The returned
+reply is the panel's real response, never fabricated authentication success.
+
+This option requires both `--start-handshake` and `--login-once`. The same
+one-attempt process budget applies and is consumed before I/O. The normal
+outgoing layout was checked against PAI 3.8.1's
+[MG/SP initializer](https://github.com/ParadoxAlarmInterface/pai/blob/3.8.1/paradox/hardware/spectra_magellan/panel.py)
+and [packet schema](https://github.com/ParadoxAlarmInterface/pai/blob/3.8.1/paradox/hardware/spectra_magellan/parsers.py).
+Eighteen host tests now verify metadata cannot leak through this translation,
+identity mismatch rejection, unchanged credential bytes and no second attempt.
+At the initial checkpoint live authentication, inventory and stable InField
+connection remained pending. The following result supersedes authentication.
+
+### Actual panel authentication succeeded
+
+Real InField authenticated to the local IP adapter, received genuine MG5050
+StartCommunication data, and supplied an identity-matched login packet. The
+canonical translation sent one normal PAI application-login request using its
+unchanged credential bytes. The panel returned opcode 10 with a valid checksum:
+application authentication succeeded. No credentials were logged or guessed.
+InField then requested a 37-byte opcode-50 read, which the filter blocked.
+Completed inventory, bootloader recognition and InField session stability are
+still unverified. Successful authentication does not qualify firmware transfer.
+
+PAI 3.8.1 defines opcode 50 as ReadEEPROM and uses addresses 8000..8007 for RAM
+status blocks. The separately opt-in `--status-reads` now accepts only those
+eight addresses after successful panel login, canonicalizes metadata to the
+known read shape, limits reads to 32 per session and validates actual replies
+by checksum, opcode and matching address. Other addresses remain blocked and
+only their address is logged. It does not forward arbitrary EEPROM contents.
+The specific address requested by InField remains to be observed in a retry.
+Twenty host tests cover these read bounds, pre-authentication rejection and
+authenticated forwarding in addition to login/baud tests. Native regression
+passed 94/94 and the ESP32 build passed without compiler warnings.
 
 ## Earlier checkpoints (historical)
 

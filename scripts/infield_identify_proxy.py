@@ -166,6 +166,57 @@ def panel_login(host: str, port: int, payload: bytes, passport: bytes, source: i
     return reply
 
 
+def canonical_login(payload: bytes, passport: bytes):
+    """Build only PAI's normal application login; discard extra client metadata.
+
+    Credential bytes are taken unchanged from the manufacturer-verified offsets.
+    This cannot request a special mode, reset, firmware write or user-code login.
+    """
+    if not (len(payload) == len(passport) == 37 and payload[:4] == bytes(4)
+            and passport[4] == 65 and payload[4:10] == passport[4:10]
+            and payload[34:36] == bytes(2)
+            and sum(payload[:-1]) % 256 == payload[-1]):
+        return None
+    # Exact PAI 3.8.1 InitializeCommunication fields: matched identity,
+    # opaque PC password, metadata 0x19, Winload_IP source 2; all else zero.
+    query = bytearray(37)
+    query[4:10] = passport[4:10]
+    query[10:12] = payload[10:12]
+    query[12] = 0x19
+    query[33] = 2
+    query[-1] = sum(query[:-1]) % 256
+    return bytes(query)
+
+
+def canonical_status_read(payload: bytes):
+    # PAI 3.8.1 MG/SP RAM status blocks 0..7 only. Never read arbitrary EEPROM
+    # (which may contain access codes). Unknown metadata is not forwarded.
+    if not (len(payload) == 37 and payload[:2] == b"\x50\x00"
+            and payload[34:36] == bytes(2)
+            and sum(payload[:-1]) % 256 == payload[-1]):
+        return None
+    address = int.from_bytes(payload[2:4], "big")
+    if address not in range(0x8000, 0x8008):
+        return None
+    query = bytearray(37)
+    query[:4] = payload[:4]
+    query[33] = 2
+    query[-1] = sum(query[:-1]) % 256
+    return bytes(query)
+
+
+def panel_status_read(host: str, port: int, payload: bytes) -> bytes:
+    if canonical_status_read(payload) != payload:
+        raise ValueError("Blocked non-status read")
+    with socket.create_connection((host, port), timeout=3) as panel:
+        panel.sendall(payload)
+        reply = read_exact(panel, 37, timeout=2)
+    if (sum(reply[:-1]) % 256 != reply[-1] or reply[0] >> 4 != 5
+            or reply[2:4] != payload[2:4]):
+        raise ValueError("Invalid status reply")
+    return reply
+
+
 class GatewayBaud:
     # 0=9600, 3=57600 and 4=115200 observed in InField display/traffic.
     # 1/2 remain provisional until corroborated; no firmware writes.
@@ -222,7 +273,8 @@ class GatewayBaud:
 
 
 def handle(connection: socket.socket, password: bytes, host: str, port: int,
-           baud_controller=None, allow_start: bool = False, login_budget=None) -> None:
+           baud_controller=None, allow_start: bool = False, login_budget=None,
+           canonical_login_mode: bool = False, status_reads: bool = False) -> None:
     key = password
     authenticated = False
     identifications = 0
@@ -232,6 +284,8 @@ def handle(connection: socket.socket, password: bytes, host: str, port: int,
     starts = 0
     passport = None
     start_source = None
+    panel_authenticated = False
+    reads = 0
     deadline = time.monotonic() + 900
     for _ in range(256):
         if time.monotonic() >= deadline:
@@ -254,8 +308,24 @@ def handle(connection: socket.socket, password: bytes, host: str, port: int,
             print("IP authentication succeeded", flush=True)
             continue
         identification = canonical_identification(kind, command, payload)
+        if (kind, command) == (4, 0) and payload and payload[0] == 0x50:
+            query = canonical_status_read(payload)
+            if not status_reads or not panel_authenticated or query is None or reads >= 32:
+                if len(payload) == 37:
+                    print(f"Blocked read address: 0x{int.from_bytes(payload[2:4], 'big'):04x}", flush=True)
+                print("Read blocked: only authenticated, bounded RAM status blocks may pass", flush=True)
+                return
+            reads += 1
+            reply = panel_status_read(host, port, query)
+            connection.sendall(encode(2, command, reply, key,
+                                     encrypted=encrypted, subcommand=header[6]))
+            print("Validated RAM status block returned; contents not logged", flush=True)
+            continue
         if (kind, command) == (4, 0) and passport is not None and payload and payload[0] == 0:
-            if login_budget is None or login_budget[0] < 1 or not login_allowed(payload, passport, start_source):
+            login_query = canonical_login(payload, passport) if canonical_login_mode else payload
+            login_source = 2 if canonical_login_mode else start_source
+            if (login_budget is None or login_budget[0] < 1 or login_query is None
+                    or not login_allowed(login_query, passport, login_source)):
                 print("Panel login blocked: opt-in, single-attempt budget or structure", flush=True)
                 if len(payload) == 37:
                     print(f"Login structure: passport_match={payload[4:10] == passport[4:10]}; "
@@ -268,11 +338,14 @@ def handle(connection: socket.socket, password: bytes, host: str, port: int,
                 return
             # Consume before I/O: a lost response must never cause another try.
             login_budget[0] -= 1
-            reply = panel_login(host, port, payload, passport, start_source)
+            if canonical_login_mode:
+                print("Translating to normal PAI application login; extra metadata discarded", flush=True)
+            reply = panel_login(host, port, login_query, passport, login_source)
             connection.sendall(encode(2, command, reply, key,
                                      encrypted=encrypted, subcommand=header[6]))
             if reply[0] != 0x10:
                 raise RuntimeError("Panel authentication did not succeed; server stopped without retry")
+            panel_authenticated = True
             print("Panel authentication succeeded; writes and bootloader entry remain blocked", flush=True)
             continue
         if allow_start and last_identification is not None and start_allowed(kind, command, payload):
@@ -370,6 +443,10 @@ def main() -> None:
                         help="Allow one validated MG5050 start query; does not itself enable login")
     parser.add_argument("--login-once", action="store_true",
                         help="Allow one identity-matched normal MG5050 authentication attempt per process")
+    parser.add_argument("--canonical-login", action="store_true",
+                        help="Translate to PAI's normal application login, preserving opaque PC password")
+    parser.add_argument("--status-reads", action="store_true",
+                        help="Permit bounded RAM status blocks 0..7 after successful panel login")
     args = parser.parse_args()
     password = args.key_file.read_bytes().strip()
     if not 4 <= len(password) <= 32:
@@ -380,6 +457,10 @@ def main() -> None:
         parser.error("Baud negotiation requires gateway key file for actual setting verification")
     if args.login_once and not args.start_handshake:
         parser.error("Single login requires validated start handshake")
+    if args.canonical_login and not args.login_once:
+        parser.error("Canonical login requires single-attempt login option")
+    if args.status_reads and not args.login_once:
+        parser.error("Status reads require single-attempt login option")
     controller = GatewayBaud(args.gateway, args.gateway_key_file) if args.negotiate_baud else None
     login_budget = [1] if args.login_once else None
     with socket.socket() as server:
@@ -401,7 +482,8 @@ def main() -> None:
                     continue
                 try:
                     handle(connection, password, args.gateway, args.gateway_port, controller,
-                           args.start_handshake, login_budget)
+                           args.start_handshake, login_budget, args.canonical_login,
+                           args.status_reads)
                 except (OSError, EOFError, ValueError):
                     # Exceptions may embed packet/key material; never log their text.
                     print("Session ended: transport or validation failure", flush=True)

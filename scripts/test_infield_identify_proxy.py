@@ -48,14 +48,16 @@ class ProxyTests(unittest.TestCase):
             self.assertFalse(proxy.identification_allowed(3, 0xf5, bytes(altered)))
         self.assertFalse(proxy.identification_allowed(3, 0xf5, proxy.IDENTIFY * 2))
 
-    def session(self, first, after=None, controller=None, allow_start=False, login_budget=None):
+    def session(self, first, after=None, controller=None, allow_start=False, login_budget=None,
+                canonical_login_mode=False, status_reads=False):
         client, server = socket.socketpair()
         client.settimeout(2)
         errors = []
         def run():
             try:
                 with server:
-                    proxy.handle(server, b"demo", "unused.invalid", 10001, controller, allow_start, login_budget)
+                    proxy.handle(server, b"demo", "unused.invalid", 10001, controller, allow_start,
+                                 login_budget, canonical_login_mode, status_reads)
             except Exception as error:
                 errors.append(type(error).__name__)
         worker = threading.Thread(target=run)
@@ -290,6 +292,75 @@ class ProxyTests(unittest.TestCase):
             altered[index] ^= 0x80
             altered[-1] = sum(altered[:-1]) % 256
             self.assertFalse(proxy.login_allowed(bytes(altered), bytes(passport), 0))
+
+    def test_canonical_login_discards_extra_metadata_and_preserves_credentials(self):
+        passport = bytearray(37)
+        passport[4:10] = bytes([65, 7, 1, 12, 0x12, 0x34])
+        incoming = bytearray(passport)
+        incoming[10:12] = b"\x12\x34"  # Fictional credential.
+        incoming[12:34] = b"\xee" * 22
+        incoming[-1] = sum(incoming[:-1]) % 256
+        incoming = bytes(incoming)
+        passport = bytes(passport)
+        query = proxy.canonical_login(incoming, passport)
+        self.assertIsNotNone(query)
+        self.assertTrue(proxy.login_allowed(query, passport, 2))
+        self.assertEqual(query[10:12], incoming[10:12])
+        self.assertEqual(query[13:33], bytes(20))
+        self.assertEqual(query[33], 2)
+        for index in (0, 1, 4, 5, 8, 34):
+            altered = bytearray(incoming)
+            altered[index] ^= 0x80
+            altered[-1] = sum(altered[:-1]) % 256
+            self.assertIsNone(proxy.canonical_login(bytes(altered), passport))
+        start = b"\x5f\x20" + bytes(31) + b"\x02\x00\x00\x81"
+        status_request = bytearray(37)
+        status_request[:4] = b"\x50\x00\x80\x00"
+        status_request[-1] = sum(status_request[:-1]) % 256
+        def after(client, key):
+            for request in (proxy.IDENTIFY, start, incoming):
+                client.sendall(proxy.encode(4, 0, request, key))
+                proxy.read_message(client, key)
+            client.sendall(proxy.encode(4, 0, bytes(status_request), key))
+            _, status_reply = proxy.read_message(client, key)
+            self.assertEqual(status_reply, b"status reply")
+            client.sendall(proxy.encode(4, 0, incoming, key))
+            self.assertEqual(client.recv(1), b"")
+        with patch.object(proxy, "panel_start", return_value=passport):
+            with patch.object(proxy, "panel_login", return_value=b"\x10" + bytes(36)) as panel:
+                with patch.object(proxy, "panel_status_read", return_value=b"status reply") as reader:
+                    self.session(proxy.encode(3, 0xf0, b"demo", b"demo"), after,
+                                 allow_start=True, login_budget=[1], canonical_login_mode=True,
+                                 status_reads=True)
+                    reader.assert_called_once_with("unused.invalid", 10001,
+                                                   proxy.canonical_status_read(bytes(status_request)))
+                panel.assert_called_once_with("unused.invalid", 10001, query, passport, 2)
+
+    def test_status_reads_reject_eeprom_writes_and_bad_checksums(self):
+        for address in (0, 0x730, 0x1fe0, 0x7fff, 0x8000, 0x8007, 0x8008, 0xffff):
+            request = bytearray(37)
+            request[0] = 0x50
+            request[2:4] = address.to_bytes(2, "big")
+            request[-1] = sum(request[:-1]) % 256
+            result = proxy.canonical_status_read(bytes(request))
+            self.assertEqual(result is not None, 0x8000 <= address <= 0x8007)
+            request[-1] ^= 1
+            self.assertIsNone(proxy.canonical_status_read(bytes(request)))
+        request = bytearray(37)
+        request[:4] = b"\x60\x00\x80\x00"
+        request[-1] = sum(request[:-1]) % 256
+        self.assertIsNone(proxy.canonical_status_read(bytes(request)))
+
+    def test_status_read_cannot_precede_panel_authentication(self):
+        request = bytearray(37)
+        request[:4] = b"\x50\x00\x80\x00"
+        request[-1] = sum(request[:-1]) % 256
+        def after(client, key):
+            client.sendall(proxy.encode(4, 0, bytes(request), key))
+            self.assertEqual(client.recv(1), b"")
+        with patch.object(proxy, "panel_status_read") as panel:
+            self.session(proxy.encode(3, 0xf0, b"demo", b"demo"), after, status_reads=True)
+            panel.assert_not_called()
 
 
 if __name__ == "__main__":
