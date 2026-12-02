@@ -107,6 +107,16 @@ class PanelSession:
         self.pending.clear()
 
     def exchange(self, payload: bytes, expected, timeout=3):
+        self.observation = {"received_bytes": len(self.pending), "valid_frame_classes": {},
+                            "record_headers": []}
+        try:
+            return self._exchange(payload, expected, timeout)
+        except (OSError, EOFError, ValueError):
+            # Only framing/control metadata; never data, serial IDs or codes.
+            print(f"Panel frame diagnostics: {self.observation}", flush=True)
+            raise
+
+    def _exchange(self, payload: bytes, expected, timeout):
         if self.connection is None:
             self.connection = socket.create_connection((self.host, self.port), timeout=3)
         self.connection.sendall(payload)  # Exactly one request, never resent.
@@ -120,6 +130,15 @@ class PanelSession:
                 candidate = bytes(self.pending[:37])
                 if (sum(candidate[:-1]) % 256 == candidate[-1]
                         and candidate[0] >> 4 in (0, 1, 5, 7, 0xc, 0xe)):
+                    frame_class = candidate[0] >> 4
+                    classes = self.observation["valid_frame_classes"]
+                    classes[frame_class] = classes.get(frame_class, 0) + 1
+                    if candidate[:4] == bytes.fromhex("c0002503"):
+                        headers = self.observation["record_headers"]
+                        if len(headers) < 3:
+                            headers.append({"type": int.from_bytes(candidate[4:6], "big"),
+                                            "number": int.from_bytes(candidate[6:8], "big"),
+                                            "count": int.from_bytes(candidate[8:10], "big")})
                     # Consume a complete unrelated event as a frame; do not
                     # accidentally match an inner zero-filled event window.
                     del self.pending[:37]
@@ -138,6 +157,7 @@ class PanelSession:
                 raise EOFError("Panel stream closed")
             self.pending.extend(chunk)
             received += len(chunk)
+            self.observation["received_bytes"] = received
 
 
 def exchange_panel(host, port, payload, expected, timeout, transport=None):
@@ -283,14 +303,19 @@ def canonical_record_upload(payload: bytes):
     return bytes(query)
 
 
+def record_reply_matches(reply):
+    return (len(reply) == 37 and reply[:6] == bytes.fromhex("c00025030008")
+            and int.from_bytes(reply[6:8], "big") in range(248))
+
+
 def panel_record_upload(host, port, payload, *, transport=None):
     if canonical_record_upload(payload) != payload:
         raise ValueError("Blocked non-canonical record request")
     reply = exchange_panel(host, port, payload,
-                           lambda p: (p[:8] == bytes.fromhex("c000250300080000")) or p[0] == 0x70,
-                           3, transport)
+                           lambda p: record_reply_matches(p) or p[0] == 0x70,
+                           10, transport)
     if (sum(reply[:-1]) % 256 != reply[-1]
-            or reply[:8] != bytes.fromhex("c000250300080000")):
+            or not record_reply_matches(reply)):
         print(f"Record reply rejected: opcode_class={reply[0] >> 4}; "
               f"checksum_valid={sum(reply[:-1]) % 256 == reply[-1]}", flush=True)
         raise ValueError("Invalid record-upload reply")
@@ -411,6 +436,7 @@ def _handle(connection: socket.socket, password: bytes, host: str, port: int,
             if (query is not None and encrypted and panel_authenticated
                     and record_budget is not None and record_budget[0] > 0):
                 record_budget[0] -= 1  # Before I/O; one query / one reply, no retries.
+                print("Attempting approved type-8 record read once", flush=True)
                 reply = panel_record_upload(host, port, query, **transport_args)
                 connection.sendall(encode(2, command, reply, key,
                                          encrypted=True, subcommand=header[6]))

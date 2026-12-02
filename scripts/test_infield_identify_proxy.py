@@ -24,6 +24,34 @@ class Fragments:
 
 
 class ProxyTests(unittest.TestCase):
+    def test_record_reply_range_and_diagnostics_hide_record_data(self):
+        body = bytearray(36)
+        body[:10] = bytes.fromhex("c0002503000800010001")
+        body[10:26] = b"PRIVATE TEST TXT"
+        reply = simulation.packet(body)
+        self.assertTrue(proxy.record_reply_matches(reply))
+        body[6:8] = (247).to_bytes(2, "big")
+        self.assertTrue(proxy.record_reply_matches(simulation.packet(body)))
+        body[6:8] = (248).to_bytes(2, "big")
+        self.assertFalse(proxy.record_reply_matches(simulation.packet(body)))
+        stream = Fragments(reply)
+        stream.sendall = Mock()
+        stream.close = Mock()
+        transport = proxy.PanelSession("unused.invalid", 10001)
+        output = io.StringIO()
+        try:
+            with contextlib.redirect_stdout(output):
+                with patch.object(proxy.socket, "create_connection", return_value=stream):
+                    with self.assertRaises(EOFError):
+                        transport.exchange(b"one query", lambda _: False)
+            self.assertEqual(transport.observation["received_bytes"], 37)
+            self.assertEqual(transport.observation["record_headers"],
+                             [{"type": 8, "number": 1, "count": 1}])
+            self.assertNotIn("PRIVATE TEST TXT", output.getvalue())
+            stream.sendall.assert_called_once_with(b"one query")
+        finally:
+            transport.close()
+
     def test_record_reply_uses_persistent_stream_and_skips_event(self):
         query = bytearray(36)
         query[:10] = bytes.fromhex("c80025030008000000f8")

@@ -357,6 +357,41 @@ bounds, rejection of other actions/targets, encryption/authentication gates,
 single-use budgets and a C0 reply interleaved with an event on the persistent
 stream. Full live inventory and sustained actual InField stability remain open.
 
+### First owner-approved type-8 trial: no matching reply before deadline
+
+The owner approved one live two-read trial. The adapter was restarted on port
+10000 with one-use block-0000 and type-8 budgets. Actual panel authentication
+and the block-0000 read succeeded. The following read path ended with a
+TimeoutError and no validated type-8 reply returned to InField. The previous
+implementation discarded unmatched frames without a diagnostic summary, so the
+log does not distinguish a silent panel, an unexpected reply header, framing
+trouble or a slow response. It does not establish absence of panel support.
+The gateway was checked idle at 9600 with zero reported write errors afterward.
+The two-read allowance was consumed; no automatic retry occurred.
+
+Review found two limitations in that probe: a three-second deadline and a reply
+record number restricted to exactly zero. The revised first-reply matcher uses
+the bounded candidate range 0..247 for the request's start-0/count-248 controls,
+still requiring type 8, action 3, fixed frame length and valid checksum. This is
+a conservative matching rule for further investigation, not independent proof
+of the record catalogue's semantics. The deadline is now ten seconds. The query
+is still transmitted once and at most one matching frame is returned.
+
+Persistent-stream failures now report received-byte count, valid frame-class
+counts and at most three C0/0025/action-3 control headers (type, number, count).
+No record data or credentials are logged. The approved-request path also logs
+its attempt before I/O, so future logs identify the stage unambiguously.
+Thirty-one host tests pass, including reply numbers 1/247, rejection of 248,
+and proof that error diagnostics omit synthetic private record contents.
+
+A further live trial remains disabled until new owner authorization. To reduce
+per-attempt interruptions, the prepared diagnostic procedure can use an expressly
+approved allowance of up to three trials of these same two reads. Each process
+still has one panel-login attempt, one block-0000 request and one exact type-8
+request; no automatic login/read retries, other record types, writes, resets or
+upgrade-start operations are included. No such multi-trial approval exists at
+this checkpoint.
+
 ## Earlier checkpoints (historical)
 
 ## Why an adapter is needed

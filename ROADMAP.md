@@ -90,8 +90,12 @@ This is a custom BLE client gateway, not an ESPHome Bluetooth proxy.
 - [x] Genuine InField simulator trial: C8 action 3, type 8, start 0, count 248;
       manufacturer code identifies the record-upload path. Live fields unverified.
 - [x] Prepare disabled, bounded type-8 read/first-reply probe and host tests.
-- [ ] Owner-authorized live trial: repeat one block-0000 read and probe the exact
-      type-8 request. No such live C8 request has been forwarded yet.
+- [x] First owner-authorized live two-read trial: login/block-0000 succeeded,
+      subsequent record-probe path timed out; no matching reply returned.
+- [x] Prepare bounded record-reply range, longer deadline and payload-free frame
+      diagnostics; simulated tests pass. Failure cause remains unverified.
+- [ ] Owner-authorized further trials of these same reads; identify received
+      frames or lack of response, then validate actual inventory/stability.
 - [ ] Validate inventory and a sustained actual InField session. Successful
       login alone does not complete this gate.
 - [ ] Source-backed panel-login/inventory exchange and completed stable InField

@@ -6,6 +6,12 @@ Versions follow [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- First approved live type-8 trial passed login/block-0000, then timed out without
+  a matching record reply; panel support remains inconclusive. Added payload-free
+  frame diagnostics, a ten-second deadline and a bounded first-reply record-number
+  range. Requests are never resent. Thirty-one host tests pass; further live
+  opaque-read trials await explicit owner authorization.
+
 - Real InField against the isolated simulator generated C8 RecordUpload action
   3, type 8, start 0, count field 248. Manufacturer serializer/dispatcher inspection
   distinguishes it from write action 4 and upgrade-start subcommand 5; the full
