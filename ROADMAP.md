@@ -96,6 +96,11 @@ This is a custom BLE client gateway, not an ESPHome Bluetooth proxy.
       diagnostics; simulated tests pass. Failure cause remains unverified.
 - [ ] Owner-authorized further trials of these same reads; identify received
       frames or lack of response, then validate actual inventory/stability.
+- [x] Owner granted three additional bounded read trials; trial 1 received a
+      checksum-valid C-class frame. Literal-C0 matcher defect corrected against
+      manufacturer command-mask implementation; host regressions pass.
+- [ ] Complete approved trial 2 with corrected status-bit handling; one further
+      trial remains. Inventory and sustained actual InField connection remain open.
 - [ ] Validate inventory and a sustained actual InField session. Successful
       login alone does not complete this gate.
 - [ ] Source-backed panel-login/inventory exchange and completed stable InField

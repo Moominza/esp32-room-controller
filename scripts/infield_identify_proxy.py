@@ -108,7 +108,7 @@ class PanelSession:
 
     def exchange(self, payload: bytes, expected, timeout=3):
         self.observation = {"received_bytes": len(self.pending), "valid_frame_classes": {},
-                            "record_headers": []}
+                            "c_headers": [], "record_headers": []}
         try:
             return self._exchange(payload, expected, timeout)
         except (OSError, EOFError, ValueError):
@@ -133,7 +133,11 @@ class PanelSession:
                     frame_class = candidate[0] >> 4
                     classes = self.observation["valid_frame_classes"]
                     classes[frame_class] = classes.get(frame_class, 0) + 1
-                    if candidate[:4] == bytes.fromhex("c0002503"):
+                    if frame_class == 0xc and len(self.observation["c_headers"]) < 3:
+                        self.observation["c_headers"].append(
+                            {"opcode": candidate[0], "length": int.from_bytes(candidate[1:3], "big"),
+                             "action": candidate[3]})
+                    if candidate[0] >> 4 == 0xc and candidate[1:4] == bytes.fromhex("002503"):
                         headers = self.observation["record_headers"]
                         if len(headers) < 3:
                             headers.append({"type": int.from_bytes(candidate[4:6], "big"),
@@ -304,7 +308,10 @@ def canonical_record_upload(payload: bytes):
 
 
 def record_reply_matches(reply):
-    return (len(reply) == 37 and reply[:6] == bytes.fromhex("c00025030008")
+    # Manufacturer WinLoad command decoder 0x61E920 masks with F0; low bits
+    # are status, not part of the command class.
+    return (len(reply) == 37 and reply[0] & 0xf0 == 0xc0
+            and reply[1:6] == bytes.fromhex("0025030008")
             and int.from_bytes(reply[6:8], "big") in range(248))
 
 
@@ -312,10 +319,10 @@ def panel_record_upload(host, port, payload, *, transport=None):
     if canonical_record_upload(payload) != payload:
         raise ValueError("Blocked non-canonical record request")
     reply = exchange_panel(host, port, payload,
-                           lambda p: record_reply_matches(p) or p[0] == 0x70,
+                           lambda p: (record_reply_matches(p) and p != payload) or p[0] == 0x70,
                            10, transport)
     if (sum(reply[:-1]) % 256 != reply[-1]
-            or not record_reply_matches(reply)):
+            or not record_reply_matches(reply) or reply == payload):
         print(f"Record reply rejected: opcode_class={reply[0] >> 4}; "
               f"checksum_valid={sum(reply[:-1]) % 256 == reply[-1]}", flush=True)
         raise ValueError("Invalid record-upload reply")

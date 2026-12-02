@@ -392,6 +392,35 @@ request; no automatic login/read retries, other record types, writes, resets or
 upgrade-start operations are included. No such multi-trial approval exists at
 this checkpoint.
 
+### Three-trial allowance: first result and command-mask correction
+
+The owner subsequently approved up to three further manual trials of the same
+two reads. Each process retains its one-login/one-block/one-record-request limits;
+there are no automatic retries. A private ignored ledger records reserved and
+remaining trials. This approval covers opaque encrypted delivery to local
+InField only; no payload logging, other record targets or writes are included.
+
+Allowance trial 1 passed panel login and block-0000. Its record attempt received
+37 bytes containing one checksum-valid C-class frame. No matching reply was
+returned, and the probe timed out. Thus a panel response is demonstrated; silence
+is no longer the explanation for that trial. Its exact header was not recorded
+because the diagnostic branch also required literal C0, so this result alone
+does not prove which header field caused rejection.
+
+Manufacturer decoder 61E920 computes command = first_byte AND F0; 61E928
+separately extracts the low nibble. The probe's literal-C0 reply check was too
+strict. It now accepts the C command class while retaining operation, type,
+record-range, fixed-length and checksum checks. An exact request echo is never
+accepted as a response. Failure diagnostics now include up to three C-class
+opcode/length/action headers regardless of whether the expected record header
+matches; the record body is still never logged.
+
+Thirty-two host tests pass, including a C2 status-bearing reply preceded by a
+request echo. Native regression passed 94/94 and the ESP32 build passed without
+compiler warnings. Allowance trial 2 has been reserved and its corrected adapter
+started, awaiting manual InField login. One further trial remains after trial 2.
+The hardware result of this correction and full InField stability are still open.
+
 ## Earlier checkpoints (historical)
 
 ## Why an adapter is needed

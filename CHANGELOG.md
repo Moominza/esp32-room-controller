@@ -6,6 +6,13 @@ Versions follow [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- First trial under the owner's three-trial read allowance received a valid
+  C-class panel frame, but the literal-C0 matcher rejected it. Corrected the
+  command mask against manufacturer decoder evidence, retained strict read
+  controls and rejected exact request echoes. Added header-only C-frame failure
+  diagnostics. Thirty-two host tests, 94 native tests and the ESP32 build pass;
+  corrected live trial 2 is pending, with one additional approved trial remaining.
+
 - First approved live type-8 trial passed login/block-0000, then timed out without
   a matching record reply; panel support remains inconclusive. Added payload-free
   frame diagnostics, a ten-second deadline and a bounded first-reply record-number

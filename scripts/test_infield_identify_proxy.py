@@ -24,6 +24,28 @@ class Fragments:
 
 
 class ProxyTests(unittest.TestCase):
+    def test_record_probe_accepts_status_flags_and_ignores_request_echo(self):
+        request = bytearray(36)
+        request[:10] = bytes.fromhex("c80025030008000000f8")
+        request = simulation.packet(request)
+        body = bytearray(36)
+        body[:10] = bytes.fromhex("c2002503000800010001")
+        reply = simulation.packet(body)
+        self.assertTrue(proxy.record_reply_matches(reply))
+        body[0] = 0xd2
+        self.assertFalse(proxy.record_reply_matches(simulation.packet(body)))
+        stream = Fragments(request + reply)
+        stream.sendall = Mock()
+        stream.close = Mock()
+        transport = proxy.PanelSession("unused.invalid", 10001)
+        try:
+            with patch.object(proxy.socket, "create_connection", return_value=stream):
+                self.assertEqual(proxy.panel_record_upload("unused.invalid", 10001, request,
+                                                          transport=transport), reply)
+            stream.sendall.assert_called_once_with(request)
+        finally:
+            transport.close()
+
     def test_record_reply_range_and_diagnostics_hide_record_data(self):
         body = bytearray(36)
         body[:10] = bytes.fromhex("c0002503000800010001")
