@@ -49,7 +49,7 @@ class ProxyTests(unittest.TestCase):
         self.assertFalse(proxy.identification_allowed(3, 0xf5, proxy.IDENTIFY * 2))
 
     def session(self, first, after=None, controller=None, allow_start=False, login_budget=None,
-                canonical_login_mode=False, status_reads=False):
+                canonical_login_mode=False, status_reads=False, inventory_budget=None):
         client, server = socket.socketpair()
         client.settimeout(2)
         errors = []
@@ -57,7 +57,7 @@ class ProxyTests(unittest.TestCase):
             try:
                 with server:
                     proxy.handle(server, b"demo", "unused.invalid", 10001, controller, allow_start,
-                                 login_budget, canonical_login_mode, status_reads)
+                                 login_budget, canonical_login_mode, status_reads, inventory_budget)
             except Exception as error:
                 errors.append(type(error).__name__)
         worker = threading.Thread(target=run)
@@ -361,6 +361,46 @@ class ProxyTests(unittest.TestCase):
         with patch.object(proxy, "panel_status_read") as panel:
             self.session(proxy.encode(3, 0xf0, b"demo", b"demo"), after, status_reads=True)
             panel.assert_not_called()
+
+    def test_inventory_zero_requires_explicit_encrypted_single_use_budget(self):
+        passport = bytearray(37)
+        passport[4] = 65
+        incoming = bytearray(passport)
+        incoming[-1] = sum(incoming[:-1]) % 256
+        start = b"\x5f\x20" + bytes(31) + b"\x02\x00\x00\x81"
+        request = b"\x50" + bytes(35) + b"\x50"
+        self.assertIsNone(proxy.canonical_status_read(request))
+        query = proxy.canonical_status_read(request, allow_inventory_zero=True)
+        self.assertIsNotNone(query)
+        for address in (1, 0x20, 0x100, 0x7fff):
+            changed = bytearray(request)
+            changed[2:4] = address.to_bytes(2, "big")
+            changed[-1] = sum(changed[:-1]) % 256
+            self.assertIsNone(proxy.canonical_status_read(bytes(changed), allow_inventory_zero=True))
+        for encrypted, budget in ((True, [1]), (False, [1]), (True, None)):
+            permitted = encrypted and budget is not None
+            def after(client, key):
+                for item in (proxy.IDENTIFY, start, bytes(incoming)):
+                    client.sendall(proxy.encode(4, 0, item, key))
+                    proxy.read_message(client, key)
+                client.sendall(proxy.encode(4, 0, request, key, encrypted=encrypted))
+                if permitted:
+                    header, reply = proxy.read_message(client, key)
+                    self.assertEqual(header[4] & 1, 1)
+                    self.assertEqual(reply, b"opaque test reply")
+                    client.sendall(proxy.encode(4, 0, request, key))
+                self.assertEqual(client.recv(1), b"")
+            with patch.object(proxy, "panel_start", return_value=bytes(passport)):
+                with patch.object(proxy, "panel_login", return_value=b"\x10" + bytes(36)):
+                    with patch.object(proxy, "panel_status_read", return_value=b"opaque test reply") as reader:
+                        self.session(proxy.encode(3, 0xf0, b"demo", b"demo"), after,
+                                     allow_start=True, login_budget=[1], canonical_login_mode=True,
+                                     inventory_budget=budget)
+                        self.assertEqual(reader.call_count, int(permitted))
+                        if permitted:
+                            reader.assert_called_once_with("unused.invalid", 10001, query,
+                                                           allow_inventory_zero=True)
+                            self.assertEqual(budget, [0])
 
 
 if __name__ == "__main__":

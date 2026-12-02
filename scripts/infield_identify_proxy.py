@@ -188,7 +188,7 @@ def canonical_login(payload: bytes, passport: bytes):
     return bytes(query)
 
 
-def canonical_status_read(payload: bytes):
+def canonical_status_read(payload: bytes, *, allow_inventory_zero: bool = False):
     # PAI 3.8.1 MG/SP RAM status blocks 0..7 only. Never read arbitrary EEPROM
     # (which may contain access codes). Unknown metadata is not forwarded.
     if not (len(payload) == 37 and payload[:2] == b"\x50\x00"
@@ -196,7 +196,7 @@ def canonical_status_read(payload: bytes):
             and sum(payload[:-1]) % 256 == payload[-1]):
         return None
     address = int.from_bytes(payload[2:4], "big")
-    if address not in range(0x8000, 0x8008):
+    if address not in range(0x8000, 0x8008) and not (allow_inventory_zero and address == 0):
         return None
     query = bytearray(37)
     query[:4] = payload[:4]
@@ -205,8 +205,8 @@ def canonical_status_read(payload: bytes):
     return bytes(query)
 
 
-def panel_status_read(host: str, port: int, payload: bytes) -> bytes:
-    if canonical_status_read(payload) != payload:
+def panel_status_read(host: str, port: int, payload: bytes, *, allow_inventory_zero=False) -> bytes:
+    if canonical_status_read(payload, allow_inventory_zero=allow_inventory_zero) != payload:
         raise ValueError("Blocked non-status read")
     with socket.create_connection((host, port), timeout=3) as panel:
         panel.sendall(payload)
@@ -274,7 +274,8 @@ class GatewayBaud:
 
 def handle(connection: socket.socket, password: bytes, host: str, port: int,
            baud_controller=None, allow_start: bool = False, login_budget=None,
-           canonical_login_mode: bool = False, status_reads: bool = False) -> None:
+           canonical_login_mode: bool = False, status_reads: bool = False,
+           inventory_budget=None) -> None:
     key = password
     authenticated = False
     identifications = 0
@@ -309,17 +310,26 @@ def handle(connection: socket.socket, password: bytes, host: str, port: int,
             continue
         identification = canonical_identification(kind, command, payload)
         if (kind, command) == (4, 0) and payload and payload[0] == 0x50:
-            query = canonical_status_read(payload)
-            if not status_reads or not panel_authenticated or query is None or reads >= 32:
+            inventory_request = len(payload) == 37 and payload[2:4] == bytes(2)
+            inventory_enabled = (inventory_budget is not None and inventory_budget[0] > 0
+                                 and encrypted)
+            query = canonical_status_read(payload, allow_inventory_zero=inventory_enabled)
+            permitted = inventory_enabled if inventory_request else status_reads
+            if not permitted or not panel_authenticated or query is None or reads >= 32:
                 if len(payload) == 37:
                     print(f"Blocked read address: 0x{int.from_bytes(payload[2:4], 'big'):04x}", flush=True)
                 print("Read blocked: only authenticated, bounded RAM status blocks may pass", flush=True)
                 return
             reads += 1
-            reply = panel_status_read(host, port, query)
+            if inventory_request:
+                # Consume before I/O. No retries following a lost response.
+                inventory_budget[0] -= 1
+                reply = panel_status_read(host, port, query, allow_inventory_zero=True)
+            else:
+                reply = panel_status_read(host, port, query)
             connection.sendall(encode(2, command, reply, key,
                                      encrypted=encrypted, subcommand=header[6]))
-            print("Validated RAM status block returned; contents not logged", flush=True)
+            print("Validated read reply returned; contents not logged", flush=True)
             continue
         if (kind, command) == (4, 0) and passport is not None and payload and payload[0] == 0:
             login_query = canonical_login(payload, passport) if canonical_login_mode else payload
@@ -447,6 +457,8 @@ def main() -> None:
                         help="Translate to PAI's normal application login, preserving opaque PC password")
     parser.add_argument("--status-reads", action="store_true",
                         help="Permit bounded RAM status blocks 0..7 after successful panel login")
+    parser.add_argument("--inventory-zero-once", action="store_true",
+                        help="Owner-approved exception: relay one opaque block at 0000 to encrypted local InField")
     args = parser.parse_args()
     password = args.key_file.read_bytes().strip()
     if not 4 <= len(password) <= 32:
@@ -461,8 +473,11 @@ def main() -> None:
         parser.error("Canonical login requires single-attempt login option")
     if args.status_reads and not args.login_once:
         parser.error("Status reads require single-attempt login option")
+    if args.inventory_zero_once and not args.login_once:
+        parser.error("Inventory read requires single-attempt login option")
     controller = GatewayBaud(args.gateway, args.gateway_key_file) if args.negotiate_baud else None
     login_budget = [1] if args.login_once else None
+    inventory_budget = [1] if args.inventory_zero_once else None
     with socket.socket() as server:
         server.bind((args.bind, args.port))
         server.listen(1)
@@ -483,7 +498,7 @@ def main() -> None:
                 try:
                     handle(connection, password, args.gateway, args.gateway_port, controller,
                            args.start_handshake, login_budget, args.canonical_login,
-                           args.status_reads)
+                           args.status_reads, inventory_budget)
                 except (OSError, EOFError, ValueError):
                     # Exceptions may embed packet/key material; never log their text.
                     print("Session ended: transport or validation failure", flush=True)

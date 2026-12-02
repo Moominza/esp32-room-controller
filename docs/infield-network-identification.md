@@ -181,10 +181,42 @@ eight addresses after successful panel login, canonicalizes metadata to the
 known read shape, limits reads to 32 per session and validates actual replies
 by checksum, opcode and matching address. Other addresses remain blocked and
 only their address is logged. It does not forward arbitrary EEPROM contents.
-The specific address requested by InField remains to be observed in a retry.
+The following retry established address 0000. It was blocked, and the panel
+again returned successful authentication before that read. Address 0000 is
+outside the known RAM status blocks. Neither the inspected PAI schema nor the
+available manufacturer documentation establishes this block's complete content.
 Twenty host tests cover these read bounds, pre-authentication rejection and
 authenticated forwarding in addition to login/baud tests. Native regression
 passed 94/94 and the ESP32 build passed without compiler warnings.
+
+### Prepared exception for one opaque inventory read (not enabled)
+
+`--inventory-zero-once` is implemented but has not been enabled against the
+panel. It requires `--login-once` and permits exactly one 32-byte block read
+at address 0000 per process, only after successful panel authentication and
+only for an encrypted incoming IP request. The output is also encrypted and
+goes only to the same authenticated local InField connection. The source query
+is canonical opcode 50 with address 0000, zero padding/user ID, source 2 and
+a valid checksum. No write/reset/bootloader command is added. The real reply
+must match opcode, address and checksum. A process-wide budget is consumed
+before I/O, so loss of a reply cannot cause an automatic second read. No reply
+bytes, raw packets, credentials or serial identifiers are logged or persisted.
+
+The packet's read semantics and 32-byte response layout follow the inspected
+PAI ReadEEPROM schema. This does not establish that the block is free of stored
+credentials or that it is sufficient for InField inventory. Its contents remain
+unverified; no secret-free-content or compatibility claim is made.
+
+AGENTS.md says "Never print or serve stored passwords." The prepared exception
+therefore awaits explicit owner approval to relay this opaque block unchanged
+to their local InField application, despite its unverified content. Approval
+would cover only that one opaque block; it would not authorize displaying its
+contents here, arbitrary EEPROM reads, code recovery or any writes.
+
+Twenty-one host tests pass, including default rejection, encrypted-only access,
+panel-authentication prerequisites, rejection of other EEPROM addresses and
+the single-use block budget. These tests use simulated transport. No live
+address-0000 read has occurred.
 
 ## Earlier checkpoints (historical)
 

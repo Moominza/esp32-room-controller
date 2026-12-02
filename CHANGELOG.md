@@ -6,6 +6,13 @@ Versions follow [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- InField's next read is confirmed as address 0000 and remains blocked.
+  Prepared a disabled, owner-approved-only single-block relay: authenticated
+  panel session, encrypted local client, one read per process, validated reply,
+  no content logging. The block's contents remain unverified; explicit approval
+  is required under AGENTS.md's stored-password rule. Twenty-one host tests pass;
+  no live inventory-block read has occurred.
+
 - Real InField application authentication now succeeds through canonical PAI
   login translation. Its following opcode-50 read was blocked; inventory and
   complete InField stability remain unverified. Optional read forwarding is

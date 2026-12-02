@@ -78,8 +78,11 @@ This is a custom BLE client gateway, not an ESPHome Bluetooth proxy.
       MG5050, opcode-10 response checksum validated. No credential values logged.
 - [x] Host-tested read filter for known RAM status blocks 8000..8007 only,
       requiring successful panel authentication and bounded read count.
-- [ ] Observe InField's next read address, validate inventory and a sustained
-      actual InField session. Successful login alone does not complete this gate.
+- [x] Observe InField's next read address: 0000, blocked; panel login succeeds.
+- [x] Prepare and host-test a disabled single opaque block-0000 read relay;
+      explicit owner approval is pending under the stored-password rule.
+- [ ] Validate inventory and a sustained actual InField session. Successful
+      login alone does not complete this gate.
 - [ ] Source-backed panel-login/inventory exchange and completed stable InField
       connection; firmware transfer remains blocked.
 
