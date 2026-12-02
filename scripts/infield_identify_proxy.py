@@ -93,12 +93,66 @@ def canonical_identification(kind: int, command: int, payload: bytes):
     return None
 
 
-def panel_identification(host: str, port: int, payload: bytes) -> bytes:
-    if payload != IDENTIFY:
-        raise ValueError("Blocked non-identification request")
+class PanelSession:
+    """One lazy raw TCP stream for application handshake/login/read continuity."""
+    def __init__(self, host: str, port: int):
+        self.host, self.port = host, port
+        self.connection = None
+        self.pending = bytearray()
+
+    def close(self):
+        if self.connection is not None:
+            self.connection.close()
+            self.connection = None
+        self.pending.clear()
+
+    def exchange(self, payload: bytes, expected, timeout=3):
+        if self.connection is None:
+            self.connection = socket.create_connection((self.host, self.port), timeout=3)
+        self.connection.sendall(payload)  # Exactly one request, never resent.
+        deadline = time.monotonic() + timeout
+        received = len(self.pending)
+        while True:
+            # MG5050 legacy application packets are 37 bytes. Events may arrive
+            # between replies, or the first bytes may be a partial idle event.
+            # Search only bounded buffered data; never log any packet contents.
+            while len(self.pending) >= 37:
+                candidate = bytes(self.pending[:37])
+                if (sum(candidate[:-1]) % 256 == candidate[-1]
+                        and candidate[0] >> 4 in (0, 1, 5, 7, 0xe)):
+                    # Consume a complete unrelated event as a frame; do not
+                    # accidentally match an inner zero-filled event window.
+                    del self.pending[:37]
+                    if expected(candidate):
+                        return candidate
+                else:
+                    del self.pending[:1]
+            if received >= 1024:
+                raise ValueError("Panel framing bound exceeded")
+            remaining = deadline - time.monotonic()
+            if remaining <= 0:
+                raise TimeoutError("Panel response deadline")
+            self.connection.settimeout(remaining)
+            chunk = self.connection.recv(min(256, 1024 - received))
+            if not chunk:
+                raise EOFError("Panel stream closed")
+            self.pending.extend(chunk)
+            received += len(chunk)
+
+
+def exchange_panel(host, port, payload, expected, timeout, transport=None):
+    if transport is not None:
+        return transport.exchange(payload, expected, timeout)
     with socket.create_connection((host, port), timeout=3) as panel:
         panel.sendall(payload)
-        reply = read_exact(panel, 37, timeout=1)
+        return read_exact(panel, 37, timeout=timeout)
+
+
+def panel_identification(host: str, port: int, payload: bytes, *, transport=None) -> bytes:
+    if payload != IDENTIFY:
+        raise ValueError("Blocked non-identification request")
+    reply = exchange_panel(host, port, payload,
+                           lambda p: p[0] >> 4 == 7 and p[1] == 0xff, 1, transport)
     if sum(reply[:-1]) % 256 != reply[-1] or reply[0] >> 4 != 7 or reply[1] != 0xff:
         raise ValueError("Invalid panel identification response")
     return reply
@@ -114,12 +168,12 @@ def start_allowed(kind: int, command: int, payload: bytes) -> bool:
             and sum(payload[:-1]) % 256 == payload[-1])
 
 
-def panel_start(host: str, port: int, payload: bytes) -> bytes:
+def panel_start(host: str, port: int, payload: bytes, *, transport=None) -> bytes:
     if not start_allowed(4, 0, payload):
         raise ValueError("Blocked invalid start query")
-    with socket.create_connection((host, port), timeout=3) as panel:
-        panel.sendall(payload)
-        reply = read_exact(panel, 37, timeout=2)
+    reply = exchange_panel(host, port, payload,
+                           lambda p: (p[0] >> 4 == 0 and p[4] == 65) or p[0] == 0x70,
+                           2, transport)
     # MG5050 legacy application response only. Never log response contents:
     # they include the panel ID. No other model or bootloader is accepted.
     if sum(reply[:-1]) % 256 != reply[-1] or reply[0] >> 4 != 0 or reply[4] != 65:
@@ -155,12 +209,12 @@ def login_allowed(payload: bytes, passport: bytes, source: int) -> bool:
             and sum(payload[:-1]) % 256 == payload[-1])
 
 
-def panel_login(host: str, port: int, payload: bytes, passport: bytes, source: int) -> bytes:
+def panel_login(host: str, port: int, payload: bytes, passport: bytes, source: int,
+                *, transport=None) -> bytes:
     if not login_allowed(payload, passport, source):
         raise ValueError("Blocked invalid login shape")
-    with socket.create_connection((host, port), timeout=3) as panel:
-        panel.sendall(payload)
-        reply = read_exact(panel, 37, timeout=3)
+    reply = exchange_panel(host, port, payload, lambda p: p[0] in (0, 0x10, 0x70),
+                           3, transport)
     if sum(reply[:-1]) % 256 != reply[-1]:
         raise ValueError("Invalid login reply checksum")
     return reply
@@ -205,14 +259,18 @@ def canonical_status_read(payload: bytes, *, allow_inventory_zero: bool = False)
     return bytes(query)
 
 
-def panel_status_read(host: str, port: int, payload: bytes, *, allow_inventory_zero=False) -> bytes:
+def panel_status_read(host: str, port: int, payload: bytes, *, allow_inventory_zero=False,
+                      transport=None) -> bytes:
     if canonical_status_read(payload, allow_inventory_zero=allow_inventory_zero) != payload:
         raise ValueError("Blocked non-status read")
-    with socket.create_connection((host, port), timeout=3) as panel:
-        panel.sendall(payload)
-        reply = read_exact(panel, 37, timeout=2)
+    reply = exchange_panel(host, port, payload,
+                           lambda p: (p[0] >> 4 == 5 and p[2:4] == payload[2:4]) or p[0] == 0x70,
+                           2, transport)
     if (sum(reply[:-1]) % 256 != reply[-1] or reply[0] >> 4 != 5
             or reply[2:4] != payload[2:4]):
+        print(f"Read reply rejected: opcode_class={reply[0] >> 4}; "
+              f"checksum_valid={sum(reply[:-1]) % 256 == reply[-1]}; "
+              f"address_match={reply[2:4] == payload[2:4]}", flush=True)
         raise ValueError("Invalid status reply")
     return reply
 
@@ -272,10 +330,11 @@ class GatewayBaud:
             print("Gateway UART 9600 restoration verified", flush=True)
 
 
-def handle(connection: socket.socket, password: bytes, host: str, port: int,
+def _handle(connection: socket.socket, password: bytes, host: str, port: int,
            baud_controller=None, allow_start: bool = False, login_budget=None,
            canonical_login_mode: bool = False, status_reads: bool = False,
-           inventory_budget=None) -> None:
+           inventory_budget=None, transport=None) -> None:
+    transport_args = {"transport": transport} if transport is not None else {}
     key = password
     authenticated = False
     identifications = 0
@@ -324,9 +383,9 @@ def handle(connection: socket.socket, password: bytes, host: str, port: int,
             if inventory_request:
                 # Consume before I/O. No retries following a lost response.
                 inventory_budget[0] -= 1
-                reply = panel_status_read(host, port, query, allow_inventory_zero=True)
+                reply = panel_status_read(host, port, query, allow_inventory_zero=True, **transport_args)
             else:
-                reply = panel_status_read(host, port, query)
+                reply = panel_status_read(host, port, query, **transport_args)
             connection.sendall(encode(2, command, reply, key,
                                      encrypted=encrypted, subcommand=header[6]))
             print("Validated read reply returned; contents not logged", flush=True)
@@ -350,7 +409,7 @@ def handle(connection: socket.socket, password: bytes, host: str, port: int,
             login_budget[0] -= 1
             if canonical_login_mode:
                 print("Translating to normal PAI application login; extra metadata discarded", flush=True)
-            reply = panel_login(host, port, login_query, passport, login_source)
+            reply = panel_login(host, port, login_query, passport, login_source, **transport_args)
             connection.sendall(encode(2, command, reply, key,
                                      encrypted=encrypted, subcommand=header[6]))
             if reply[0] != 0x10:
@@ -364,7 +423,7 @@ def handle(connection: socket.socket, password: bytes, host: str, port: int,
                 return
             starts += 1
             print(f"StartCommunication client source ID: {payload[33]}", flush=True)
-            reply = panel_start(host, port, payload)
+            reply = panel_start(host, port, payload, **transport_args)
             passport, start_source = reply, payload[33]
             connection.sendall(encode(2, command, reply, key,
                                      encrypted=encrypted, subcommand=header[6]))
@@ -381,7 +440,8 @@ def handle(connection: socket.socket, password: bytes, host: str, port: int,
                 return
             identifications += 1
             try:
-                reply = panel_identification(host, port, identification)
+                identify_args = transport_args if transport is not None and transport.connection is not None else {}
+                reply = panel_identification(host, port, identification, **identify_args)
             except (TimeoutError, EOFError):
                 print("No identification response at current UART rate; no synthetic response sent", flush=True)
                 continue
@@ -435,6 +495,19 @@ def handle(connection: socket.socket, password: bytes, host: str, port: int,
                     print(f"Blocked query byte 1: {payload[1]}", flush=True)
         print(f"BLOCKED type={kind} command=0x{command:02x} bytes={len(payload)}; closing", flush=True)
         return
+
+
+def handle(connection, password, host, port, baud_controller=None, allow_start=False,
+           login_budget=None, canonical_login_mode=False, status_reads=False,
+           inventory_budget=None, persistent_panel=False):
+    transport = PanelSession(host, port) if persistent_panel else None
+    try:
+        return _handle(connection, password, host, port, baud_controller, allow_start,
+                       login_budget, canonical_login_mode, status_reads, inventory_budget, transport)
+    finally:
+        # Release raw stream before main() tries authenticated baud restoration.
+        if transport is not None:
+            transport.close()
 
 
 def main() -> None:
@@ -498,10 +571,10 @@ def main() -> None:
                 try:
                     handle(connection, password, args.gateway, args.gateway_port, controller,
                            args.start_handshake, login_budget, args.canonical_login,
-                           args.status_reads, inventory_budget)
-                except (OSError, EOFError, ValueError):
+                           args.status_reads, inventory_budget, persistent_panel=True)
+                except (OSError, EOFError, ValueError) as error:
                     # Exceptions may embed packet/key material; never log their text.
-                    print("Session ended: transport or validation failure", flush=True)
+                    print(f"Session ended: {type(error).__name__}; exception details not logged", flush=True)
                 finally:
                     # Restoration failure is fatal, not a recoverable client
                     # failure after which another experiment could begin.

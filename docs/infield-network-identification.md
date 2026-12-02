@@ -213,10 +213,42 @@ to their local InField application, despite its unverified content. Approval
 would cover only that one opaque block; it would not authorize displaying its
 contents here, arbitrary EEPROM reads, code recovery or any writes.
 
-Twenty-one host tests pass, including default rejection, encrypted-only access,
+Twenty-one host tests passed at that checkpoint, including default rejection, encrypted-only access,
 panel-authentication prerequisites, rejection of other EEPROM addresses and
 the single-use block budget. These tests use simulated transport. No live
-address-0000 read has occurred.
+address-0000 read had occurred at that checkpoint.
+
+### Approved first block attempt and transport correction
+
+The owner explicitly approved one opaque block-0000 read to local InField.
+The flag was enabled for that trial. Actual InField completed panel login and
+sent the block read; its one-request budget was consumed. The read operation
+then ended in a transport/validation exception, and no validated block was
+returned to InField. The old sanitized log did not distinguish timeout, EOF or
+invalid reply, so it cannot establish the precise failure cause. No block
+contents or credentials were logged. This authorization is treated as consumed;
+the adapter has not automatically retried the read.
+
+Code review identified a transport weakness: start, login and read each opened
+and closed a raw serial TCP connection. Once the panel is authenticated,
+asynchronous events or partial frames could interfere with the next connection.
+That is a plausible explanation, not a demonstrated cause of the failed read.
+
+Production sessions now keep one lazy raw stream open from StartCommunication
+through login/reads and close it on every exit, before baud restoration. Baud
+discovery retains short-lived identification connections so management rate
+changes never compete with the raw client. The persistent stream sends each
+query once, assembles legacy 37-byte packets, skips complete unrelated events,
+resynchronizes partial input, and matches replies by expected opcode/address.
+An absolute response deadline and 1024-byte receive bound prevent indefinite
+waiting. No raw stream contents are logged. Future failure logs include only
+exception class or checksum/opcode/address-match diagnostics, not payload data.
+
+Twenty-four host tests pass, adding fragmented event/reply continuity on one
+connection, bounded noisy input without retransmission, and stream cleanup on
+session failure. These are simulated transport tests. Actual InField continuity
+and a successful inventory read remain unverified pending a further expressly
+approved block read and manual login trial.
 
 ## Earlier checkpoints (historical)
 

@@ -6,6 +6,13 @@ Versions follow [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- The approved single InField block-0000 read was attempted after successful
+  panel login but produced no validated reply; no automatic retry followed.
+  Replaced per-command raw reconnects with a persistent application-session
+  stream, bounded framing/event handling and payload-free failure diagnostics.
+  Twenty-four host tests pass; the exact first-read failure and live correction
+  remain unverified. Further opaque block access needs renewed explicit approval.
+
 - InField's next read is confirmed as address 0000 and remains blocked.
   Prepared a disabled, owner-approved-only single-block relay: authenticated
   panel session, encrypted local client, one read per process, validated reply,

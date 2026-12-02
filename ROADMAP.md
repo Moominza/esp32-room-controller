@@ -80,7 +80,11 @@ This is a custom BLE client gateway, not an ESPHome Bluetooth proxy.
       requiring successful panel authentication and bounded read count.
 - [x] Observe InField's next read address: 0000, blocked; panel login succeeds.
 - [x] Prepare and host-test a disabled single opaque block-0000 read relay;
-      explicit owner approval is pending under the stored-password rule.
+      owner approved one attempt; it failed to produce a validated reply.
+- [x] Preserve one raw stream through application start/login/read; simulated
+      fragmentation, events, noisy input and cleanup checks pass.
+- [ ] Approve a further opaque block read and verify corrected session transport
+      with real InField. The precise first-read failure remains unproven.
 - [ ] Validate inventory and a sustained actual InField session. Successful
       login alone does not complete this gate.
 - [ ] Source-backed panel-login/inventory exchange and completed stable InField

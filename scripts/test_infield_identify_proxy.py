@@ -21,6 +21,48 @@ class Fragments:
 
 
 class ProxyTests(unittest.TestCase):
+    def test_persistent_panel_stream_skips_events_and_keeps_one_connection(self):
+        def frame(opcode, address=0):
+            result = bytearray(37)
+            result[0] = opcode
+            result[2:4] = address.to_bytes(2, "big")
+            result[-1] = sum(result[:-1]) % 256
+            return bytes(result)
+        login_reply = frame(0x10)
+        read_reply = frame(0x52)
+        stream = Fragments(b"\x01\x02\x03" + frame(0xe0) + login_reply + read_reply)
+        stream.sendall = Mock()
+        stream.close = Mock()
+        transport = proxy.PanelSession("unused.invalid", 10001)
+        with patch.object(proxy.socket, "create_connection", return_value=stream) as create:
+            self.assertEqual(transport.exchange(b"login query", lambda p: p[0] == 0x10), login_reply)
+            self.assertEqual(transport.exchange(b"read query", lambda p: p[0] == 0x52), read_reply)
+            create.assert_called_once()
+            self.assertEqual(stream.sendall.call_count, 2)
+            self.assertEqual([c.args[0] for c in stream.sendall.call_args_list],
+                             [b"login query", b"read query"])
+        transport.close()
+        stream.close.assert_called_once()
+        self.assertIsNone(transport.connection)
+
+    def test_persistent_panel_stream_bounds_noise_and_never_resends(self):
+        stream = Fragments(b"\xee" * 2048)
+        stream.sendall = Mock()
+        stream.close = Mock()
+        transport = proxy.PanelSession("unused.invalid", 10001)
+        with patch.object(proxy.socket, "create_connection", return_value=stream):
+            with self.assertRaises(ValueError):
+                transport.exchange(b"one read query", lambda _: False)
+        stream.sendall.assert_called_once_with(b"one read query")
+        transport.close()
+
+    def test_persistent_stream_is_closed_on_session_failure(self):
+        with patch.object(proxy, "PanelSession") as factory:
+            with patch.object(proxy, "_handle", side_effect=TimeoutError):
+                with self.assertRaises(TimeoutError):
+                    proxy.handle(Mock(), b"demo", "unused.invalid", 10001, persistent_panel=True)
+            factory.return_value.close.assert_called_once()
+
     def test_fragmented_and_coalesced_encrypted_frames(self):
         key = b"example-test-key"
         wire = proxy.encode(3, 0xf5, proxy.IDENTIFY, key)
