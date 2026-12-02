@@ -6,6 +6,11 @@ Versions follow [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- Identification-only host adapter for InField IP requests and the existing
+  raw Leonardo tunnel. Exact payload filtering blocks reset, login and firmware
+  writes. Six host tests added to CI. A synthetic client completed a live panel
+  identification round trip; actual InField recognition remains unverified.
+
 - Simulation-only supervised zone policy core with multiple sensor groups,
   onset and hold timers, latched stale observations and immediate unavailable
   state on member failure. Six native tests cover failure and recovery paths.

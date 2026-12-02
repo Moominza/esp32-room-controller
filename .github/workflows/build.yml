@@ -29,6 +29,11 @@ jobs:
       - name: Native tests (simulated radar data)
         run: pio test -e native
 
+      - name: InField identification adapter tests (no hardware)
+        run: |
+          pip install -r scripts/requirements-infield.txt
+          python scripts/test_infield_identify_proxy.py
+
       - name: Build firmware
         run: pio run -e esp32s3 -e esp32dev
 

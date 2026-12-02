@@ -1,0 +1,2 @@
+# Optional host-only diagnostic; not required by room/gateway firmware.
+cryptography==46.0.3

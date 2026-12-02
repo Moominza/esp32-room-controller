@@ -60,6 +60,13 @@ This is a custom BLE client gateway, not an ESPHome Bluetooth proxy.
 
 ## Paradox integration (research, separate milestone)
 
+- [x] Host-only InField identification adapter: bounded authenticated framing,
+      exact read-only payload allowlist, six automated host tests and a live
+      synthetic-client identification round trip through original Leonardo.
+      [Results and remaining InField recognition gate](docs/infield-network-identification.md).
+- [ ] Verify actual InField device recognition; firmware transfer remains outside
+      the identification adapter's capabilities and authorization.
+
 - [x] Restore PAI 3.8.1 authentication using the model-specific PC-password zero
       encoding; owner log confirms online status. Original gateway 0.4.0 retained.
 - [x] First isolated software milestone: grouped zone policy and simulated output
