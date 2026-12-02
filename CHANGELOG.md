@@ -6,6 +6,10 @@ Versions follow [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- Owner confirmed EC 74 with firmware selection empty. Corrected the offline
+  interpretation of manufacturer record-handler checks: they validate checksum,
+  rather than establish status-nibble semantics. No additional live test ran.
+
 - Additional owner-approved live trial captured record control status 2, type 8,
   number 0 and count field 0 after successful authentication/block-0000 read.
   F4 immediately released the panel stream; UART 9600/raw-client 0 verified.

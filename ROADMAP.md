@@ -112,8 +112,11 @@ This is a custom BLE client gateway, not an ESPHome Bluetooth proxy.
       record control diagnostics with 38 passing host tests.
 - [x] Additional approved live trial confirms F4 releases the panel stream and
       captures type-8 reply control status 2 / number 0 / count 0. Semantics open.
-- [ ] Establish error-74/status semantics and validate a fresh InField session
-      with firmware selection empty; sustained stability remains unconfirmed.
+- [x] Owner confirmed EC 74 recurs with firmware selection empty; selected file
+      is not a necessary trigger. Manufacturer record-handler branch verified as
+      checksum validation rather than low-nibble status decoding.
+- [ ] Establish error-74/status semantics; sustained InField stability and the
+      separate access-violation cause remain unconfirmed.
 - [ ] Validate inventory and a sustained actual InField session. Successful
       login alone does not complete this gate.
 - [ ] Source-backed panel-login/inventory exchange and completed stable InField

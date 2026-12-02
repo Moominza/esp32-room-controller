@@ -667,9 +667,10 @@ accessor result could reproduce this destination. This is a static candidate,
 not an observed call stack or proof of the specific failing caller. It does not
 establish a panel fault, firmware incompatibility, or a safe executable patch.
 
-The installed DLL's Process_RecordUpload at 00627DA0 checks response status
-before copying 26 data bytes from offset 10 (00627E34..00627E62). Thus envelope
-validation alone is insufficient to call a record successful. The prior live
+The installed DLL's Process_RecordUpload at 00627DA0 checks checksum-validation
+results before copying 26 data bytes from offset 10 (00627E34..00627E62). The
+earlier interpretation of this branch as record-status decoding was incorrect.
+Envelope validation alone is insufficient to call a record successful. The prior live
 reply's status/count were not retained, and cannot now be reconstructed without
 another read. Error 74's manufacturer meaning remains unverified. The adapter
 now logs only status nibble, record type/number and the raw count field after
@@ -719,3 +720,22 @@ the one-login/read budgets were used only by the final authenticated attempt.
 The logs cannot establish whether the owner kept firmware selection empty or
 whether the access violation recurred; those are UI observations still needed.
 No firmware command, reset, output or configuration write was sent.
+
+
+### Owner-confirmed application result and checksum/status distinction
+
+The owner confirmed that the additional trial showed EC 74 with the firmware
+field empty. Firmware-file selection is therefore not a necessary trigger for
+EC 74 in this setup. This does not establish whether the separate access
+violation also occurs without a selected file; that crash was not reported in
+this trial. The adapter remains stopped; no new panel reads were authorized.
+
+Offline Delphi class metadata for TPID0004_WinLoad37 resolves its virtual
+method at offset A8 to 0061F8E8. That dispatcher selects checksum routines via
+virtual offsets AC/B0. The additive-checksum routine at 0061F99C compares the
+sum to the last byte and returns 02000400 on match or 82000401 on mismatch.
+Those are the exact values checked in Process_RecordUpload at 00627E10 and
+00627E34. Consequently these branches establish checksum validity, not the
+meaning of the record reply's low status nibble. Status 2 must not be labelled
+rejection, unsupported feature, or success on this evidence. Count-field 0
+also remains uninterpreted. No data was fabricated to suppress EC 74.
