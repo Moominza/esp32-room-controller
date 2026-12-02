@@ -119,7 +119,7 @@ class PanelSession:
             while len(self.pending) >= 37:
                 candidate = bytes(self.pending[:37])
                 if (sum(candidate[:-1]) % 256 == candidate[-1]
-                        and candidate[0] >> 4 in (0, 1, 5, 7, 0xe)):
+                        and candidate[0] >> 4 in (0, 1, 5, 7, 0xc, 0xe)):
                     # Consume a complete unrelated event as a frame; do not
                     # accidentally match an inner zero-filled event window.
                     del self.pending[:37]
@@ -259,6 +259,44 @@ def canonical_status_read(payload: bytes, *, allow_inventory_zero: bool = False)
     return bytes(query)
 
 
+def record_upload_metadata(payload: bytes):
+    # Installed WinLoad37 serializer 0x627ABC, RecordTransferMessage:
+    # C8 00 25 action, then three big-endian words; upload action is 3.
+    # Inspect only control parameters. No C8 request is forwarded.
+    if not (len(payload) == 37 and payload[:4] == b"\xc8\x00\x25\x03"
+            and sum(payload[:-1]) % 256 == payload[-1]):
+        return None
+    return {"record_type": int.from_bytes(payload[4:6], "big"),
+            "record_number": int.from_bytes(payload[6:8], "big"),
+            "record_count": int.from_bytes(payload[8:10], "big"),
+            "extra_nonzero_offsets": [i for i in range(10, 36) if payload[i]]}
+
+
+def canonical_record_upload(payload: bytes):
+    metadata = record_upload_metadata(payload)
+    if metadata is None or (metadata["record_type"], metadata["record_number"],
+                            metadata["record_count"]) != (8, 0, 248):
+        return None
+    query = bytearray(37)
+    query[:10] = bytes.fromhex("c80025030008000000f8")
+    query[-1] = sum(query[:-1]) % 256
+    return bytes(query)
+
+
+def panel_record_upload(host, port, payload, *, transport=None):
+    if canonical_record_upload(payload) != payload:
+        raise ValueError("Blocked non-canonical record request")
+    reply = exchange_panel(host, port, payload,
+                           lambda p: (p[:8] == bytes.fromhex("c000250300080000")) or p[0] == 0x70,
+                           3, transport)
+    if (sum(reply[:-1]) % 256 != reply[-1]
+            or reply[:8] != bytes.fromhex("c000250300080000")):
+        print(f"Record reply rejected: opcode_class={reply[0] >> 4}; "
+              f"checksum_valid={sum(reply[:-1]) % 256 == reply[-1]}", flush=True)
+        raise ValueError("Invalid record-upload reply")
+    return reply
+
+
 def panel_status_read(host: str, port: int, payload: bytes, *, allow_inventory_zero=False,
                       transport=None) -> bytes:
     if canonical_status_read(payload, allow_inventory_zero=allow_inventory_zero) != payload:
@@ -333,7 +371,7 @@ class GatewayBaud:
 def _handle(connection: socket.socket, password: bytes, host: str, port: int,
            baud_controller=None, allow_start: bool = False, login_budget=None,
            canonical_login_mode: bool = False, status_reads: bool = False,
-           inventory_budget=None, transport=None) -> None:
+           inventory_budget=None, transport=None, record_budget=None) -> None:
     transport_args = {"transport": transport} if transport is not None else {}
     key = password
     authenticated = False
@@ -368,6 +406,16 @@ def _handle(connection: socket.socket, password: bytes, host: str, port: int,
             print("IP authentication succeeded", flush=True)
             continue
         identification = canonical_identification(kind, command, payload)
+        if (kind, command) == (4, 0) and payload and payload[0] == 0xc8:
+            query = canonical_record_upload(payload)
+            if (query is not None and encrypted and panel_authenticated
+                    and record_budget is not None and record_budget[0] > 0):
+                record_budget[0] -= 1  # Before I/O; one query / one reply, no retries.
+                reply = panel_record_upload(host, port, query, **transport_args)
+                connection.sendall(encode(2, command, reply, key,
+                                         encrypted=True, subcommand=header[6]))
+                print("One validated record-upload reply returned; contents not logged", flush=True)
+                continue
         if (kind, command) == (4, 0) and payload and payload[0] == 0x50:
             inventory_request = len(payload) == 37 and payload[2:4] == bytes(2)
             inventory_enabled = (inventory_budget is not None and inventory_budget[0] > 0
@@ -484,6 +532,9 @@ def _handle(connection: socket.socket, password: bytes, host: str, port: int,
                 # Installed manufacturer serializers use these as length /
                 # operation header bytes. Never record the following payload.
                 print(f"Blocked C8 control header bytes 1..3: {payload[1:4].hex()}", flush=True)
+                metadata = record_upload_metadata(payload)
+                if metadata is not None:
+                    print(f"Blocked record-upload control parameters: {metadata}", flush=True)
             if payload[0] == 0x5f and len(payload) == 37:
                 print(f"Start structure: validation_20={payload[1] == 0x20}; "
                       f"padding_nonzero_offsets={[i for i in range(2, 33) if payload[i]]}; "
@@ -503,11 +554,12 @@ def _handle(connection: socket.socket, password: bytes, host: str, port: int,
 
 def handle(connection, password, host, port, baud_controller=None, allow_start=False,
            login_budget=None, canonical_login_mode=False, status_reads=False,
-           inventory_budget=None, persistent_panel=False):
+           inventory_budget=None, persistent_panel=False, record_budget=None):
     transport = PanelSession(host, port) if persistent_panel else None
     try:
         return _handle(connection, password, host, port, baud_controller, allow_start,
-                       login_budget, canonical_login_mode, status_reads, inventory_budget, transport)
+                       login_budget, canonical_login_mode, status_reads, inventory_budget, transport,
+                       record_budget)
     finally:
         # Release raw stream before main() tries authenticated baud restoration.
         if transport is not None:
@@ -536,6 +588,8 @@ def main() -> None:
                         help="Permit bounded RAM status blocks 0..7 after successful panel login")
     parser.add_argument("--inventory-zero-once", action="store_true",
                         help="Owner-approved exception: relay one opaque block at 0000 to encrypted local InField")
+    parser.add_argument("--record-eight-once", action="store_true",
+                        help="Owner-approved probe: one record upload (type 8, start 0, count 248), one reply")
     args = parser.parse_args()
     password = args.key_file.read_bytes().strip()
     if not 4 <= len(password) <= 32:
@@ -552,9 +606,12 @@ def main() -> None:
         parser.error("Status reads require single-attempt login option")
     if args.inventory_zero_once and not args.login_once:
         parser.error("Inventory read requires single-attempt login option")
+    if args.record_eight_once and not args.login_once:
+        parser.error("Record probe requires single-attempt login option")
     controller = GatewayBaud(args.gateway, args.gateway_key_file) if args.negotiate_baud else None
     login_budget = [1] if args.login_once else None
     inventory_budget = [1] if args.inventory_zero_once else None
+    record_budget = [1] if args.record_eight_once else None
     with socket.socket() as server:
         server.bind((args.bind, args.port))
         server.listen(1)
@@ -575,7 +632,8 @@ def main() -> None:
                 try:
                     handle(connection, password, args.gateway, args.gateway_port, controller,
                            args.start_handshake, login_budget, args.canonical_login,
-                           args.status_reads, inventory_budget, persistent_panel=True)
+                           args.status_reads, inventory_budget, persistent_panel=True,
+                           record_budget=record_budget)
                 except (OSError, EOFError, ValueError) as error:
                     # Exceptions may embed packet/key material; never log their text.
                     print(f"Session ended: {type(error).__name__}; exception details not logged", flush=True)

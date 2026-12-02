@@ -280,7 +280,8 @@ added. Unknown operations remain blocked.
 
 `scripts/infield_simulated_panel.py` provides a separate local listener, default
 port 10003, with fictional MG5050-like identity/start/login/read fixtures. Its
-identifier label is `SIM ONLY`, serial number and panel ID are zero, and block
+identifier label is `SIM ONLY`, serial number is zero, panel ID is fictional
+1111, and block
 contents are generated zeros. It does not read real panel data. All panel I/O
 functions are replaced for the simulation, and attempted backend TCP connects
 raise immediately. There is no gateway-host CLI option. Simulated session logs
@@ -288,7 +289,7 @@ are prefixed `SIMULATION`; no simulated success establishes hardware behavior.
 
 The real live adapter is stopped before the simulator is used. InField connects
 to the simulator's different port with the local IP key, then uses fictional
-Panel ID/PC password 0000/0000 if prompted. Firmware remains empty. The simulator
+Panel ID/PC password 1111/1111 if prompted. Firmware remains empty. The simulator
 can expose the client's next blocked control-header bytes without contacting
 the alarm or using another live opaque-block approval. The C8 payload itself
 is never logged and never executed.
@@ -296,7 +297,65 @@ is never logged and never executed.
 Twenty-six host tests pass, including backend-connection denial, a complete
 synthetic IP/start/login/read exchange to the simulator, checksum-valid fixtures,
 and rejection of C8 with only its three control-header bytes logged. Genuine
-InField behavior against the simulator is not yet observed at this checkpoint.
+InField behavior against the simulator was not yet observed at that checkpoint.
+
+### Actual InField against the simulator: C8 record upload
+
+The initial all-zero panel-ID fixture reached StartCommunication, after which
+InField closed before sending its password packet. The precise reason was not
+established. A fictional nonzero ID 1111, with manual fictional credentials
+1111/1111, allowed real InField to continue through the simulated login/read.
+These are not actual alarm credentials or authentication evidence. The simulator
+now permits at most ten sessions within its bounded lifetime; backend connects
+remain prohibited.
+
+The actual client-generated request in this simulation had header
+`C8 00 25 03`. Manufacturer WinLoad37 serializer 627ABC type-checks the
+`TNXPID0004_RecordTransferMessage` class, constructs that header, then writes
+three big-endian words. The paired response dispatcher at 627BF4 routes action
+3 to 627DA0 (`Process_RecordUpload`) and action 4 to 627C84
+(`Process_RecordDownload`). This evidence distinguishes the simulated request
+from the separate upgrade-start serializer using subcommand 5. It does not
+establish the full live request, whose earlier log recorded only opcode C8.
+
+Control-only inspection of a subsequent simulated exchange established:
+
+- Action: 3 (RecordUpload, panel-to-client read side).
+- Record type: 8.
+- Starting record number: 0.
+- Record-count field: 248. Its units/content are not independently established.
+- Additional bytes were nonzero at several offsets. Only positions were logged;
+  their values and potential meaning remain unverified. They are not treated as
+  safe data to relay unchanged.
+
+All C8 requests in these trials were blocked. No simulated data establishes
+that the real panel supports type 8 or that its records are free of credentials.
+
+### Prepared exact type-8 read probe (not enabled)
+
+`--record-eight-once` requires the single-attempt login option and permits only
+an encrypted local client's exact type-8/action-3/start-0/count-248 request after
+successful panel authentication. The outgoing canonical request retains those
+ten control bytes, zeroes all remaining pre-checksum bytes and recomputes the
+checksum. Unknown client bytes are discarded. The process-wide one-request
+budget is consumed before I/O; there is no resend. Only one 37-byte reply frame
+is accepted, with checksum and `C0 00 25 03 00 08 00 00` header validation, and returned
+encrypted without content logging. This is a first-reply probe, not a complete
+multi-frame record-transfer or firmware-upgrade implementation.
+
+The live adapter must also repeat the normal preceding block-0000 read to let
+InField reach this operation. Both earlier opaque-block approvals are consumed.
+Under AGENTS.md's stored-password rule, the next live trial therefore awaits
+explicit owner approval for one new block-0000 read plus one exact type-8 probe
+and its single reply. No such live trial has occurred at this checkpoint.
+No record-download/write, upgrade-start/cancel, reset or bus injection is enabled.
+
+Before returning to the live adapter, the owner must replace the simulator's
+fictional 1111/1111 fields with their real section-910/911 values. The adapter IP
+key stays unchanged. All thirty host tests pass, including exact control-field
+bounds, rejection of other actions/targets, encryption/authentication gates,
+single-use budgets and a C0 reply interleaved with an event on the persistent
+stream. Full live inventory and sustained actual InField stability remain open.
 
 ## Earlier checkpoints (historical)
 

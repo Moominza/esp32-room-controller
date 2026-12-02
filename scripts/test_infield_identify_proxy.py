@@ -24,6 +24,90 @@ class Fragments:
 
 
 class ProxyTests(unittest.TestCase):
+    def test_record_reply_uses_persistent_stream_and_skips_event(self):
+        query = bytearray(36)
+        query[:10] = bytes.fromhex("c80025030008000000f8")
+        query = simulation.packet(query)
+        body = bytearray(36)
+        body[:6] = bytes.fromhex("c00025030008")
+        reply = simulation.packet(body)
+        event = simulation.packet(b"\xe0" + bytes(35))
+        stream = Fragments(event + reply)
+        stream.sendall = Mock()
+        stream.close = Mock()
+        transport = proxy.PanelSession("unused.invalid", 10001)
+        try:
+            with patch.object(proxy.socket, "create_connection", return_value=stream):
+                self.assertEqual(proxy.panel_record_upload("unused.invalid", 10001, query,
+                                                          transport=transport), reply)
+            stream.sendall.assert_called_once_with(query)
+        finally:
+            transport.close()
+
+    def test_record_probe_canonicalizes_only_exact_read_controls(self):
+        request = bytearray(36)
+        request[:10] = bytes.fromhex("c80025030008000000f8")
+        request[10:36] = b"\xee" * 26
+        query = proxy.canonical_record_upload(simulation.packet(request))
+        self.assertIsNotNone(query)
+        self.assertEqual(query[:10], request[:10])
+        self.assertEqual(query[10:36], bytes(26))
+        for index in range(10):
+            altered = bytearray(request)
+            altered[index] ^= 1
+            self.assertIsNone(proxy.canonical_record_upload(simulation.packet(altered)))
+        with self.assertRaises(ValueError):
+            proxy.panel_record_upload("unused.invalid", 10001, bytes(37))
+
+    def test_record_probe_requires_panel_login_encryption_and_one_use(self):
+        passport = bytearray(37)
+        passport[4] = 65
+        incoming = bytearray(passport)
+        incoming[-1] = sum(incoming[:-1]) % 256
+        request = bytearray(36)
+        request[:10] = bytes.fromhex("c80025030008000000f8")
+        request = simulation.packet(request)
+        start = b"\x5f\x20" + bytes(31) + b"\x02\x00\x00\x81"
+        for logged_in, encrypted, budget in ((False, True, [1]), (True, False, [1]),
+                                              (True, True, None), (True, True, [1])):
+            allowed = logged_in and encrypted and budget is not None
+            def after(client, key):
+                if logged_in:
+                    for item in (proxy.IDENTIFY, start, bytes(incoming)):
+                        client.sendall(proxy.encode(4, 0, item, key))
+                        proxy.read_message(client, key)
+                client.sendall(proxy.encode(4, 0, request, key, encrypted=encrypted))
+                if allowed:
+                    header, reply = proxy.read_message(client, key)
+                    self.assertEqual(header[4] & 1, 1)
+                    self.assertEqual(reply, b"opaque record reply")
+                    client.sendall(proxy.encode(4, 0, request, key))
+                self.assertEqual(client.recv(1), b"")
+            with patch.object(proxy, "panel_start", return_value=bytes(passport)):
+                with patch.object(proxy, "panel_login", return_value=b"\x10" + bytes(36)):
+                    with patch.object(proxy, "panel_record_upload", return_value=b"opaque record reply") as reader:
+                        self.session(proxy.encode(3, 0xf0, b"demo", b"demo"), after,
+                                     allow_start=True, login_budget=[1], canonical_login_mode=True,
+                                     record_budget=budget)
+                        self.assertEqual(reader.call_count, int(allowed))
+                        if allowed:
+                            self.assertEqual(budget, [0])
+
+    def test_record_metadata_inspection_rejects_writes_and_hides_extra_data(self):
+        request = bytearray(36)
+        request[:10] = bytes.fromhex("c8002503123400000001")
+        self.assertEqual(proxy.record_upload_metadata(simulation.packet(request)),
+                         {"record_type": 0x1234, "record_number": 0, "record_count": 1,
+                          "extra_nonzero_offsets": []})
+        for index in (10, 20, 35):
+            changed = bytearray(request)
+            changed[index] ^= 1
+            metadata = proxy.record_upload_metadata(simulation.packet(changed))
+            self.assertEqual(metadata["extra_nonzero_offsets"], [index])
+        request[3] = 4
+        self.assertIsNone(proxy.record_upload_metadata(simulation.packet(request)))
+        self.assertIsNone(proxy.record_upload_metadata(bytes(37)))
+
     def test_simulation_forbids_any_backend_connection(self):
         def accidental_backend(*args, **kwargs):
             socket.create_connection(("192.168.0.160", 10001))
@@ -144,7 +228,8 @@ class ProxyTests(unittest.TestCase):
         self.assertFalse(proxy.identification_allowed(3, 0xf5, proxy.IDENTIFY * 2))
 
     def session(self, first, after=None, controller=None, allow_start=False, login_budget=None,
-                canonical_login_mode=False, status_reads=False, inventory_budget=None):
+                canonical_login_mode=False, status_reads=False, inventory_budget=None,
+                record_budget=None):
         client, server = socket.socketpair()
         client.settimeout(2)
         errors = []
@@ -152,7 +237,8 @@ class ProxyTests(unittest.TestCase):
             try:
                 with server:
                     proxy.handle(server, b"demo", "unused.invalid", 10001, controller, allow_start,
-                                 login_budget, canonical_login_mode, status_reads, inventory_budget)
+                                 login_budget, canonical_login_mode, status_reads, inventory_budget,
+                                 record_budget=record_budget)
             except Exception as error:
                 errors.append(type(error).__name__)
         worker = threading.Thread(target=run)

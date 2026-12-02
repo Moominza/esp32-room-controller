@@ -26,6 +26,7 @@ def fixtures():
     identification[28:36] = b"SIM ONLY"
     passport = bytearray(36)
     passport[4:8] = bytes([65, 7, 1, 12])
+    passport[8:10] = b"\x11\x11"  # Fictional nonzero ID; avoids zero-code ambiguity.
     return packet(identification), packet(passport), packet(b"\x10" + bytes(35))
 
 
@@ -79,7 +80,7 @@ def main():
         server.listen(1)
         server.settimeout(1)
         sessions = 0
-        while time.monotonic() < expiry and sessions < 4:
+        while time.monotonic() < expiry and sessions < 10:
             try:
                 connection, peer = server.accept()
             except socket.timeout:

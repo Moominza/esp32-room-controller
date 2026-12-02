@@ -6,6 +6,13 @@ Versions follow [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- Real InField against the isolated simulator generated C8 RecordUpload action
+  3, type 8, start 0, count field 248. Manufacturer serializer/dispatcher inspection
+  distinguishes it from write action 4 and upgrade-start subcommand 5; the full
+  earlier live C8 request remains unverified. Prepared a disabled one-request,
+  one-reply type-8 probe with strict controls and no payload logging. Thirty host
+  tests pass. A new live block-0000/type-8 trial requires explicit owner approval.
+
 - Approved InField block-0000 retry succeeded over a continuous raw stream;
   response validated and returned without content logging. The next C8 command
   was blocked. Added a separate software-only panel simulator with fictional
