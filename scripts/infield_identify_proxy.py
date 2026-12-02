@@ -93,12 +93,39 @@ def canonical_identification(kind: int, command: int, payload: bytes):
     return None
 
 
+def configure_immediate_acks(connection, ws_api=None):
+    """Windows per-socket ACK frequency; no registry or global setting changes.
+
+    Microsoft WinSock SIO_TCP_SET_ACK_FREQUENCY (0x98000017), input structure
+    TCP_ACK_FREQUENCY_PARAMETERS containing one UCHAR. Fail closed on rejection.
+    ws_api injection is for host tests, including non-Windows CI.
+    """
+    if os.name != "nt" and ws_api is None:
+        raise OSError("Immediate ACK option requires Windows")
+    import ctypes
+    from ctypes import wintypes
+    ws = ws_api if ws_api is not None else ctypes.WinDLL("Ws2_32")
+    ws.WSAIoctl.argtypes = [ctypes.c_size_t, wintypes.DWORD, ctypes.c_void_p,
+                           wintypes.DWORD, ctypes.c_void_p, wintypes.DWORD,
+                           ctypes.POINTER(wintypes.DWORD), ctypes.c_void_p, ctypes.c_void_p]
+    ws.WSAIoctl.restype = ctypes.c_int
+    ws.WSAGetLastError.restype = ctypes.c_int
+    connection.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
+    frequency = ctypes.c_ubyte(1)
+    returned = wintypes.DWORD()
+    result = ws.WSAIoctl(connection.fileno(), 0x98000017, ctypes.byref(frequency),
+                         ctypes.sizeof(frequency), None, 0, ctypes.byref(returned), None, None)
+    if result != 0:
+        raise OSError(ws.WSAGetLastError(), "Per-socket ACK frequency rejected")
+
+
 class PanelSession:
     """One lazy raw TCP stream for application handshake/login/read continuity."""
-    def __init__(self, host: str, port: int):
+    def __init__(self, host: str, port: int, *, immediate_acks=False):
         self.host, self.port = host, port
         self.connection = None
         self.pending = bytearray()
+        self.immediate_acks = immediate_acks
 
     def close(self):
         if self.connection is not None:
@@ -119,6 +146,9 @@ class PanelSession:
     def _exchange(self, payload: bytes, expected, timeout):
         if self.connection is None:
             self.connection = socket.create_connection((self.host, self.port), timeout=3)
+            if self.immediate_acks:
+                configure_immediate_acks(self.connection)
+                print("Gateway TCP immediate ACK option accepted for this socket", flush=True)
         self.connection.sendall(payload)  # Exactly one request, never resent.
         deadline = time.monotonic() + timeout
         received = len(self.pending)
@@ -335,7 +365,7 @@ def panel_status_read(host: str, port: int, payload: bytes, *, allow_inventory_z
         raise ValueError("Blocked non-status read")
     reply = exchange_panel(host, port, payload,
                            lambda p: (p[0] >> 4 == 5 and p[2:4] == payload[2:4]) or p[0] == 0x70,
-                           2, transport)
+                           4, transport)
     if (sum(reply[:-1]) % 256 != reply[-1] or reply[0] >> 4 != 5
             or reply[2:4] != payload[2:4]):
         print(f"Read reply rejected: opcode_class={reply[0] >> 4}; "
@@ -587,8 +617,9 @@ def _handle(connection: socket.socket, password: bytes, host: str, port: int,
 
 def handle(connection, password, host, port, baud_controller=None, allow_start=False,
            login_budget=None, canonical_login_mode=False, status_reads=False,
-           inventory_budget=None, persistent_panel=False, record_budget=None):
-    transport = PanelSession(host, port) if persistent_panel else None
+           inventory_budget=None, persistent_panel=False, record_budget=None,
+           immediate_acks=False):
+    transport = PanelSession(host, port, immediate_acks=immediate_acks) if persistent_panel else None
     try:
         return _handle(connection, password, host, port, baud_controller, allow_start,
                        login_budget, canonical_login_mode, status_reads, inventory_budget, transport,
@@ -623,6 +654,8 @@ def main() -> None:
                         help="Owner-approved exception: relay one opaque block at 0000 to encrypted local InField")
     parser.add_argument("--record-eight-once", action="store_true",
                         help="Owner-approved probe: one record upload (type 8, start 0, count 248), one reply")
+    parser.add_argument("--immediate-acks", action="store_true",
+                        help="Windows-only per-gateway-socket ACK frequency 1; no global settings")
     args = parser.parse_args()
     password = args.key_file.read_bytes().strip()
     if not 4 <= len(password) <= 32:
@@ -666,7 +699,7 @@ def main() -> None:
                     handle(connection, password, args.gateway, args.gateway_port, controller,
                            args.start_handshake, login_budget, args.canonical_login,
                            args.status_reads, inventory_budget, persistent_panel=True,
-                           record_budget=record_budget)
+                           record_budget=record_budget, immediate_acks=args.immediate_acks)
                 except (OSError, EOFError, ValueError) as error:
                     # Exceptions may embed packet/key material; never log their text.
                     print(f"Session ended: {type(error).__name__}; exception details not logged", flush=True)

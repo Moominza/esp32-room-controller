@@ -421,6 +421,46 @@ compiler warnings. Allowance trial 2 has been reserved and its corrected adapter
 started, awaiting manual InField login. One further trial remains after trial 2.
 The hardware result of this correction and full InField stability are still open.
 
+### Allowance trial 2: partial input while waiting for block-0000
+
+Panel login succeeded. The block-0000 read then received 64 bytes containing one
+checksum-valid E-class live event, but no complete matching read reply before
+the deadline. The type-8 request was not reached. This used trial 2; one approved
+trial remains. The gateway was idle at UART 9600 with zero reported write errors
+afterward. These counters do not rule out UART overruns or truncated input.
+
+PAI's MG/SP LiveEvent and ReadEEPROMResponse schemas are both 37 bytes. Thus the
+observed 64 bytes are insufficient for both full frames. The owner's supplied
+original gateway source uses a 64-byte transfer buffer and synchronous
+EthernetClient.write while servicing UART. The installed Arduino AVR core's
+default RX buffer is also 64 bytes; the deployed image's compiled RX size has
+not been independently verified. Buffer loss or timing is plausible, not proven.
+The timeout is not evidence that the panel lacks the record-upload feature.
+
+### Prepared socket-local immediate-ACK experiment for trial 3
+
+`--immediate-acks` requests ACK frequency 1 on the persistent gateway TCP socket,
+using Windows WSAIoctl SIO_TCP_SET_ACK_FREQUENCY and its one-UCHAR parameter. It
+also sets TCP_NODELAY on that socket. There are no registry, firewall, global
+network, panel or gateway-firmware changes. If Windows rejects the option, the
+adapter closes the backend without sending its panel query; no fallback is
+silently represented as success. The option lasts only for that TCP connection.
+The block/status reply deadline is now four seconds; no query is resent.
+
+Primary API references are Microsoft's
+[WinSock constant](https://microsoft.github.io/windows-docs-rs/doc/windows/Win32/Networking/WinSock/constant.SIO_TCP_SET_ACK_FREQUENCY.html),
+[SDK parameter structure](https://raw.githubusercontent.com/microsoft/win32metadata/main/generation/WinSDK/RecompiledIdlHeaders/shared/mstcpip.h)
+and [delayed-ACK description](https://learn.microsoft.com/en-us/troubleshoot/windows-server/networking/registry-entry-control-tcp-acknowledgment-behavior).
+A loopback-only API probe on this PC returned success for frequency 1; no alarm
+traffic was generated. This proves API acceptance, not a change in measured ACK
+timing or a fix for the live partial-frame symptom.
+
+Thirty-five host tests pass, adding parameter-layout, socket-local configuration,
+configure-once behavior and rejection-before-query checks. The last approved
+live trial is to use this option after regression builds finish. It has not
+been run at this checkpoint. No performance comparison or causal attribution
+is justified without otherwise idle-PC measurements.
+
 ## Earlier checkpoints (historical)
 
 ## Why an adapter is needed
@@ -569,3 +609,31 @@ expects and how restoration to 9600 is guaranteed. Do not fake an accepted baud
 change merely to pass the UI. Then separately investigate the read-only login
 and inventory exchange. Upgrade transfer remains a later, separately authorized
 stage after backup, image matching and recovery validation.
+
+
+### Allowance trial 3: both bounded replies returned; InField error 74
+
+On 2026-12-02 the actual Windows gateway socket accepted the immediate-ACK
+option. Real InField authenticated to the panel, received the validated block-0000
+reply, and received one checksum-valid, structurally matching type-8 record reply.
+The client then sent local F4; the owner reported InField error 74. No further
+record request was observed in this attempt. The opaque record contents and
+status semantics were not interpreted, so structural validation does not prove
+that the record represents a successful inventory result. Error 74 has not been
+mapped to a verified manufacturer definition.
+
+This is progress beyond trial 2's partial first-read timeout, but does not prove
+that immediate ACKs caused the improvement: the read deadline also changed and
+there is no controlled repeat measurement. Full inventory recognition and a
+stable actual InField session remain unconfirmed. A single bounded record reply
+is not a complete implementation of a possibly multi-record exchange.
+
+All three authorized live trials are consumed. The adapter listener was stopped;
+management read-back confirmed original firmware 0.4.0, UART 9600, no raw client
+and zero reported write errors. PAI was not restarted by the agent. No firmware
+write, bootloader-entry command, reset or alarm output was sent. Further work can
+inspect the installed manufacturer's error/record handling offline before
+proposing any additional narrowly scoped live test.
+
+Validation: 35 host adapter tests and 94 native tests passed; esp32dev built
+successfully without new compiler warnings.

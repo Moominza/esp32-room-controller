@@ -6,6 +6,14 @@ Versions follow [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- Read trial 2 logged in but received only 64 bytes including a valid live event
+  while awaiting block-0000; the record query was not reached. Added an optional
+  Windows per-socket ACK-frequency experiment, validated on loopback and guarded
+  to stop before panel I/O if rejected. No global settings or firmware changes.
+  Trial 3 subsequently returned both bounded replies before InField error 74;
+  full inventory/stability remains unconfirmed. All three trials are consumed.
+  Thirty-five host tests, 94 native tests and the ESP32 build pass.
+
 - First trial under the owner's three-trial read allowance received a valid
   C-class panel frame, but the literal-C0 matcher rejected it. Corrected the
   command mask against manufacturer decoder evidence, retained strict read

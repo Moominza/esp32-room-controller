@@ -99,8 +99,14 @@ This is a custom BLE client gateway, not an ESPHome Bluetooth proxy.
 - [x] Owner granted three additional bounded read trials; trial 1 received a
       checksum-valid C-class frame. Literal-C0 matcher defect corrected against
       manufacturer command-mask implementation; host regressions pass.
-- [ ] Complete approved trial 2 with corrected status-bit handling; one further
-      trial remains. Inventory and sustained actual InField connection remain open.
+- [x] Trial 2 logged in, then timed out on partial input after a valid live event;
+      record upload was not reached. One further trial remains approved.
+- [x] Prepare socket-local Windows immediate-ACK option; loopback API acceptance
+      and host checks pass. No global settings or firmware changes.
+- [x] Trial 3 returned both bounded read replies with the socket option accepted;
+      InField then reported error 74. All three approved trials are consumed.
+- [ ] Establish error-74 and record-response semantics offline; actual inventory
+      recognition and sustained InField stability remain unconfirmed.
 - [ ] Validate inventory and a sustained actual InField session. Successful
       login alone does not complete this gate.
 - [ ] Source-backed panel-login/inventory exchange and completed stable InField

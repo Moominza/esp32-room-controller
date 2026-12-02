@@ -24,6 +24,54 @@ class Fragments:
 
 
 class ProxyTests(unittest.TestCase):
+    def test_windows_ack_option_uses_one_byte_and_stays_socket_local(self):
+        import ctypes
+        connection = Mock()
+        connection.fileno.return_value = 123
+        ws = Mock()
+        ws.WSAIoctl.return_value = 0
+        proxy.configure_immediate_acks(connection, ws_api=ws)
+        connection.setsockopt.assert_called_once_with(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
+        args = ws.WSAIoctl.call_args.args
+        self.assertEqual(args[0:2], (123, 0x98000017))
+        self.assertEqual(args[3], 1)
+        self.assertEqual(ctypes.cast(args[2], ctypes.POINTER(ctypes.c_ubyte)).contents.value, 1)
+        self.assertEqual(args[4:6], (None, 0))
+        ws.WSAIoctl.return_value = -1
+        ws.WSAGetLastError.return_value = 10022
+        with self.assertRaises(OSError) as failure:
+            proxy.configure_immediate_acks(connection, ws_api=ws)
+        self.assertEqual(failure.exception.errno, 10022)
+
+    def test_ack_option_failure_prevents_panel_query(self):
+        stream = Fragments(b"")
+        stream.sendall = Mock()
+        stream.close = Mock()
+        transport = proxy.PanelSession("unused.invalid", 10001, immediate_acks=True)
+        try:
+            with patch.object(proxy.socket, "create_connection", return_value=stream):
+                with patch.object(proxy, "configure_immediate_acks", side_effect=OSError):
+                    with self.assertRaises(OSError):
+                        transport.exchange(b"must not be sent", lambda _: True)
+            stream.sendall.assert_not_called()
+        finally:
+            transport.close()
+
+    def test_ack_option_configured_once_per_persistent_connection(self):
+        reply = simulation.packet(b"\x10" + bytes(35))
+        stream = Fragments(reply + reply)
+        stream.sendall = Mock()
+        stream.close = Mock()
+        transport = proxy.PanelSession("unused.invalid", 10001, immediate_acks=True)
+        try:
+            with patch.object(proxy.socket, "create_connection", return_value=stream):
+                with patch.object(proxy, "configure_immediate_acks") as configure:
+                    transport.exchange(b"query one", lambda p: p[0] == 0x10)
+                    transport.exchange(b"query two", lambda p: p[0] == 0x10)
+                    configure.assert_called_once_with(stream)
+        finally:
+            transport.close()
+
     def test_record_probe_accepts_status_flags_and_ignores_request_echo(self):
         request = bytearray(36)
         request[:10] = bytes.fromhex("c80025030008000000f8")
