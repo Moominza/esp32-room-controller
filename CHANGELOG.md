@@ -6,6 +6,11 @@ Versions follow [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- Additional owner-approved live trial captured record control status 2, type 8,
+  number 0 and count field 0 after successful authentication/block-0000 read.
+  F4 immediately released the panel stream; UART 9600/raw-client 0 verified.
+  Reply semantics and application stability remain unconfirmed; trial consumed.
+
 - Offline InField access-violation investigation located the reported invalid
   destination write; the failing caller and error-74 meaning remain unconfirmed.
   F4 now releases the adapter's panel stream and invalidates panel authentication

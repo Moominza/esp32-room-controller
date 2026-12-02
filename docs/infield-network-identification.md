@@ -698,3 +698,24 @@ without selecting a firmware file. Before any new live read, obtain a new narrow
 allowance and use the corrected status diagnostics. Do not start an upgrade.
 This separates device detection from firmware-file/UI handling; a clean run or
 a crash would still require analysis, not an automatic firmware-transfer test.
+
+
+### Additional approved fresh-session trial: control fields captured
+
+The owner approved one further trial of the same two reads. The actual panel
+authenticated, the block-0000 reply validated, and the record reply had control
+fields: status nibble 2, type 8, number 0, count field 0. These are control
+metadata only; no opaque reply contents were retained. Their semantic meaning
+remains unverified: neither a successful catalogue nor a rejected request is
+established merely by these numbers. The requested count was 248; the reply
+count field was zero, but field units and response status must be established
+before interpreting that difference. No automatic retry was performed.
+
+InField then sent F4. The corrected code immediately released the panel stream;
+management confirmed UART 9600, raw client 0 and zero reported write errors. The
+listener was stopped and the private one-trial ledger marked consumed. Earlier
+connections in this process reached StartCommunication then closed before login;
+the one-login/read budgets were used only by the final authenticated attempt.
+The logs cannot establish whether the owner kept firmware selection empty or
+whether the access violation recurred; those are UI observations still needed.
+No firmware command, reset, output or configuration write was sent.

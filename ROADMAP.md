@@ -110,6 +110,8 @@ This is a custom BLE client gateway, not an ESPHome Bluetooth proxy.
       failing caller remains unconfirmed.
 - [x] Correct F4 panel-stream release/authentication cleanup; add private-data-free
       record control diagnostics with 38 passing host tests.
+- [x] Additional approved live trial confirms F4 releases the panel stream and
+      captures type-8 reply control status 2 / number 0 / count 0. Semantics open.
 - [ ] Establish error-74/status semantics and validate a fresh InField session
       with firmware selection empty; sustained stability remains unconfirmed.
 - [ ] Validate inventory and a sustained actual InField session. Successful
