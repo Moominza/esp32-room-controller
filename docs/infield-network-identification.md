@@ -764,3 +764,26 @@ Use fictional Product Login values 1111/1111, firmware selection empty, and
 record the UI result once per mode. Keep the physical alarm disconnected from
 this experiment; no PAI stop or gateway connection is required. An InField
 login dialog still requires manual user entry under the Computer Use guidance.
+
+
+### First simulator comparison attempt did not reach the record fixture
+
+The owner reported EC 74 after connecting to the status2-empty simulator. The
+trace, however, contains only IP authentication, identification/FA discovery and
+F4; no StartCommunication, application login, block read or C8 record query was
+received. Therefore this attempt does not reproduce EC 74 as a reaction to the
+synthetic status-2 record reply. Changing that reply to status 0 would not be a
+valid comparison until the fixture path is reached.
+
+A subsequent read-only screen inspection showed a simulated MG5050 row with
+result OK, zero serial number, version Main/RF 7.01.018, and a retained firmware
+file selection. No error modal was visible at that observation. This does not
+disprove the earlier reported error, nor prove that firmware selection caused
+it. No upgrade was clicked. The simulator was stopped after inspection.
+
+A definite fixture bug explains the version discrepancy: the identification
+fixture encoded build 12 as hexadecimal 12 (decimal 18), whereas its legacy
+passport encoded decimal 12. The identification fixture now uses decimal 12,
+matching the passport. A host regression verifies both fields. Forty-one host
+tests pass. Actual InField acceptance of this corrected fixture remains untested;
+this is not a demonstrated EC-74 fix. No live-panel commands were sent.

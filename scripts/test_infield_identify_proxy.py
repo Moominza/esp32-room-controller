@@ -299,6 +299,11 @@ class ProxyTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             simulation.record_fixture("unknown")
 
+    def test_simulated_firmware_build_is_decimal_twelve_in_both_identifiers(self):
+        identification, passport, _ = simulation.fixtures()
+        self.assertEqual(identification[9:12], bytes([7, 1, 12]))
+        self.assertEqual(passport[5:8], identification[9:12])
+
     def test_simulated_record_mode_remains_bounded_and_has_no_real_backend(self):
         query = bytearray(36)
         query[:10] = bytes.fromhex("c80025030008000000f8")

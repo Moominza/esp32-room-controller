@@ -22,7 +22,7 @@ def packet(data):
 
 def fixtures():
     identification = bytearray(36)
-    identification[:12] = bytes([0x72, 0xff, 0, 0, 0, 0, 0xa5, 0x91, 1, 7, 1, 0x12])
+    identification[:12] = bytes([0x72, 0xff, 0, 0, 0, 0, 0xa5, 0x91, 1, 7, 1, 12])
     identification[28:36] = b"SIM ONLY"
     passport = bytearray(36)
     passport[4:8] = bytes([65, 7, 1, 12])

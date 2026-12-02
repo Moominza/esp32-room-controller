@@ -6,6 +6,11 @@ Versions follow [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- First simulator EC-74 report occurred before any record query; the proposed
+  status comparison was not reached. Screen inspection exposed inconsistent
+  synthetic build bytes (018 versus intended 012); corrected the fixture and
+  added a regression. Forty-one host tests pass; actual application retest pending.
+
 - Software-only InField simulator modes compare synthetic record status 0 and 2
   with identical zero-filled bodies and count 0. Backend connections remain
   forbidden in every mode; default record forwarding remains blocked. Forty

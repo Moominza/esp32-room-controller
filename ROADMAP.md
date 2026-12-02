@@ -117,7 +117,10 @@ This is a custom BLE client gateway, not an ESPHome Bluetooth proxy.
       checksum validation rather than low-nibble status decoding.
 - [x] Prepare isolated synthetic status-0/status-2 record comparison; 40 host
       tests pass and every simulator mode denies alarm-backend connections.
-- [ ] Run actual InField comparison with fictional credentials and empty firmware.
+- [x] First simulator attempt stopped before record query; identified and fixed
+      inconsistent simulated build bytes (decimal 12 versus hex 12).
+- [ ] Reach the synthetic record path in actual InField before comparing statuses;
+      use fictional credentials and verify firmware selection empty.
 - [ ] Establish error-74/status semantics; sustained InField stability and the
       separate access-violation cause remain unconfirmed.
 - [ ] Validate inventory and a sustained actual InField session. Successful
