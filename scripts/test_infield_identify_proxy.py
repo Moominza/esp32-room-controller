@@ -2,9 +2,12 @@
 import socket
 import threading
 import unittest
+import contextlib
+import io
 from unittest.mock import Mock, patch
 
 import infield_identify_proxy as proxy
+import infield_simulated_panel as simulation
 
 
 class Fragments:
@@ -21,6 +24,56 @@ class Fragments:
 
 
 class ProxyTests(unittest.TestCase):
+    def test_simulation_forbids_any_backend_connection(self):
+        def accidental_backend(*args, **kwargs):
+            socket.create_connection(("192.168.0.160", 10001))
+        with patch.object(proxy, "handle", side_effect=accidental_backend):
+            with self.assertRaisesRegex(RuntimeError, "Simulation forbids"):
+                simulation.run_session(Mock(), b"demo")
+
+    def test_simulation_inspects_control_header_without_logging_payload(self):
+        client, server = socket.socketpair()
+        client.settimeout(2)
+        errors = []
+        def worker():
+            try:
+                with server:
+                    simulation.run_session(server, b"demo")
+            except Exception as error:
+                errors.append(type(error).__name__)
+        output = io.StringIO()
+        thread = threading.Thread(target=worker)
+        with contextlib.redirect_stdout(output):
+            thread.start()
+            try:
+                client.sendall(proxy.encode(3, 0xf0, b"demo", b"demo"))
+                _, auth = proxy.read_message(client, b"demo")
+                key = auth[1:17]
+                identification, passport, _ = simulation.fixtures()
+                for item in (identification, passport):
+                    self.assertEqual(sum(item[:-1]) % 256, item[-1])
+                start = b"\x5f\x20" + bytes(31) + b"\x02\x00\x00\x81"
+                incoming = bytearray(passport)
+                incoming[10:12] = b"\xaa\xaa"
+                incoming[-1] = sum(incoming[:-1]) % 256
+                read = b"\x50" + bytes(35) + b"\x50"
+                for item in (proxy.IDENTIFY, start, bytes(incoming), read):
+                    client.sendall(proxy.encode(4, 0, item, key))
+                    proxy.read_message(client, key)
+                blocked = bytearray(36)
+                blocked[:4] = b"\xc8\x00\x25\x05"
+                blocked[4:20] = b"PRIVATE TEST TXT"
+                client.sendall(proxy.encode(4, 0, simulation.packet(blocked), key))
+                self.assertEqual(client.recv(1), b"")
+            finally:
+                client.close()
+                thread.join(3)
+        self.assertFalse(thread.is_alive())
+        self.assertEqual(errors, [])
+        self.assertIn("SIMULATION:", output.getvalue())
+        self.assertIn("002505", output.getvalue())
+        self.assertNotIn("PRIVATE TEST TXT", output.getvalue())
+
     def test_persistent_panel_stream_skips_events_and_keeps_one_connection(self):
         def frame(opcode, address=0):
             result = bytearray(37)

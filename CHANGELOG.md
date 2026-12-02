@@ -6,6 +6,13 @@ Versions follow [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- Approved InField block-0000 retry succeeded over a continuous raw stream;
+  response validated and returned without content logging. The next C8 command
+  was blocked. Added a separate software-only panel simulator with fictional
+  fixtures and enforced backend-connection denial to inspect client requests
+  without further panel access. Twenty-six host tests pass. Full InField device
+  inventory and sustained session stability remain unverified.
+
 - The approved single InField block-0000 read was attempted after successful
   panel login but produced no validated reply; no automatic retry followed.
   Replaced per-command raw reconnects with a persistent application-session

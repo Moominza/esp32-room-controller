@@ -247,8 +247,56 @@ exception class or checksum/opcode/address-match diagnostics, not payload data.
 Twenty-four host tests pass, adding fragmented event/reply continuity on one
 connection, bounded noisy input without retransmission, and stream cleanup on
 session failure. These are simulated transport tests. Actual InField continuity
-and a successful inventory read remain unverified pending a further expressly
-approved block read and manual login trial.
+and a successful inventory read remained unverified at that checkpoint; the
+following successful read supersedes that limit.
+
+### Corrected transport: live block read succeeded, C8 blocked
+
+The owner explicitly approved one further opaque block read. Real InField
+completed the usual baud fallback, StartCommunication and canonical application
+login. With one continuous raw stream, the block-0000 reply passed its 37-byte
+checksum/opcode/address validation and was returned over the encrypted local
+connection. No response contents were logged or persisted. This consumed the
+second single-read approval. It demonstrates that read over the corrected
+transport, but does not prove the exact cause of the earlier failed attempt.
+
+InField's next request was a 37-byte serial opcode C8. It was blocked and not
+sent to the panel. The gateway was verified afterward at UART 9600, no raw
+client and zero reported write errors. Full InField device inventory and a
+sustained connected session remain unverified.
+
+Read-only inspection of the installed manufacturer library identifies
+`TNXPID0004_RequestToStartFirmwareUpgradeMessage` and
+`TNXPID0004_CancelFirmwareUpgradeMessage`. Adjacent WinLoadVariable serializer
+functions at virtual addresses 62E954 and 62EBF8 both construct C8 envelopes;
+the paired response-parser diagnostic strings name start/cancel upgrade
+operations. This establishes that C8 is used by upgrade operations, not that
+the observed request necessarily resets the panel. Its remaining header was
+not recorded during the live trial; opcode alone is insufficient to identify
+the exact suboperation. No C8 implementation or upgrade acknowledgement was
+added. Unknown operations remain blocked.
+
+### Isolated software simulation for client-request inspection
+
+`scripts/infield_simulated_panel.py` provides a separate local listener, default
+port 10003, with fictional MG5050-like identity/start/login/read fixtures. Its
+identifier label is `SIM ONLY`, serial number and panel ID are zero, and block
+contents are generated zeros. It does not read real panel data. All panel I/O
+functions are replaced for the simulation, and attempted backend TCP connects
+raise immediately. There is no gateway-host CLI option. Simulated session logs
+are prefixed `SIMULATION`; no simulated success establishes hardware behavior.
+
+The real live adapter is stopped before the simulator is used. InField connects
+to the simulator's different port with the local IP key, then uses fictional
+Panel ID/PC password 0000/0000 if prompted. Firmware remains empty. The simulator
+can expose the client's next blocked control-header bytes without contacting
+the alarm or using another live opaque-block approval. The C8 payload itself
+is never logged and never executed.
+
+Twenty-six host tests pass, including backend-connection denial, a complete
+synthetic IP/start/login/read exchange to the simulator, checksum-valid fixtures,
+and rejection of C8 with only its three control-header bytes logged. Genuine
+InField behavior against the simulator is not yet observed at this checkpoint.
 
 ## Earlier checkpoints (historical)
 

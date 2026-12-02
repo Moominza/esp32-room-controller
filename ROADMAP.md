@@ -83,8 +83,12 @@ This is a custom BLE client gateway, not an ESPHome Bluetooth proxy.
       owner approved one attempt; it failed to produce a validated reply.
 - [x] Preserve one raw stream through application start/login/read; simulated
       fragmentation, events, noisy input and cleanup checks pass.
-- [ ] Approve a further opaque block read and verify corrected session transport
-      with real InField. The precise first-read failure remains unproven.
+- [x] Owner-approved second block read succeeded with real InField on the
+      continuous connection; the precise first-read failure remains unproven.
+- [x] Block the next C8 operation; prepare software-only simulated panel and
+      backend-denial tests for isolated client-header inspection.
+- [ ] Observe genuine InField behavior against the simulator and identify the
+      exact C8 suboperation. No C8 forwarding or upgrade acknowledgement exists.
 - [ ] Validate inventory and a sustained actual InField session. Successful
       login alone does not complete this gate.
 - [ ] Source-backed panel-login/inventory exchange and completed stable InField

@@ -480,6 +480,10 @@ def _handle(connection: socket.socket, password: bytes, host: str, port: int,
                 continue
         if (kind, command) in ((3, 0xf5), (4, 0)) and payload:
             print(f"Blocked serial command byte: 0x{payload[0]:02x}; length={len(payload)}", flush=True)
+            if payload[0] == 0xc8 and len(payload) >= 4:
+                # Installed manufacturer serializers use these as length /
+                # operation header bytes. Never record the following payload.
+                print(f"Blocked C8 control header bytes 1..3: {payload[1:4].hex()}", flush=True)
             if payload[0] == 0x5f and len(payload) == 37:
                 print(f"Start structure: validation_20={payload[1] == 0x20}; "
                       f"padding_nonzero_offsets={[i for i in range(2, 33) if payload[i]]}; "
