@@ -66,6 +66,9 @@ This is a custom BLE client gateway, not an ESPHome Bluetooth proxy.
       [Results and remaining InField recognition gate](docs/infield-network-identification.md).
 - [ ] Verify actual InField device recognition; firmware transfer remains outside
       the identification adapter's capabilities and authorization.
+- [x] Actual InField IP authentication and identification exchange observed;
+      Product Login dialog reached. FA baud request blocked, original UART 9600
+      retained. Full inventory, baud negotiation and upgrade support unverified.
 
 - [x] Restore PAI 3.8.1 authentication using the model-specific PC-password zero
       encoding; owner log confirms online status. Original gateway 0.4.0 retained.

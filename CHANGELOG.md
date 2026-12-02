@@ -6,6 +6,11 @@ Versions follow [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- InField follow-up: real client authenticated and received checksum-valid panel
+  identification through the filtered adapter, reaching Product Login. Its FA
+  baud request was blocked; rate negotiation, full inventory and upgrades remain
+  unverified. Temporary listeners stopped; original gateway retained at 9600.
+
 - Identification-only host adapter for InField IP requests and the existing
   raw Leonardo tunnel. Exact payload filtering blocks reset, login and firmware
   writes. Six host tests added to CI. A synthetic client completed a live panel

@@ -108,3 +108,43 @@ just to make Connect succeed. Actual upgrading needs separately validated
 image compatibility, baud/reset sequencing, sustained transport, error recovery,
 verified backups and a fresh authorization; the current milestone supplies none
 of those guarantees.
+
+## Actual InField follow-up result
+
+After the owner re-entered the endpoint and copied the local proxy credential,
+the real InField application completed IP authentication. Earlier local
+authentication failures opened no panel connection. The successful request
+sequence was IP connect F0, keep-alive F2, upload/download session F3, then F5
+containing the allowed 37-byte identification query. The real panel returned
+37 checksum-valid bytes, which the adapter wrapped and returned to InField.
+
+InField then sent FA (`set_baud_rate`) with a one-byte payload. The adapter
+blocked it and closed the session without acknowledging or applying a baud
+change. The selector value was not captured in that run and must not be guessed.
+The adapter now logs that single transport selector if encountered again; this
+does not expand the forwarding allowlist. Source inspection shows the owner's
+original 0.4.0 gateway exposes an authenticated management BAUD command while
+the raw client is disconnected. It was not exercised. Thus missing baud
+handling does not yet establish that a gateway reflash is necessary.
+
+A subsequent screen observation showed InField's Product Login dialog. This
+establishes progress to that stage, not completed panel authentication, a
+populated firmware/bootloader inventory, or firmware-transfer compatibility.
+The owner controls credential entry; no automated panel login was added.
+The dialogue's Panel ID is section 910, separate from PC password section 911.
+The adapter would reject a login payload even if submitted by the application.
+
+All temporary diagnostic listeners were stopped. A final management read
+confirmed original firmware 0.4.0, UART 9600, no raw client, no additional rejected
+raw connections and zero reported write errors. No reset, alarm, panel login,
+baud change or firmware write was forwarded in this identification experiment.
+The stalled InField operation was cancelled and the main connection screen was
+observed. Coordinate-based mouse control worked; keystroke/accessibility entry
+was intermittent. Original PAI can reclaim the raw connection when restarted.
+
+Concrete next gate: establish FA selector and acknowledgement semantics from
+applicable source or a genuine-interface capture, including what rate the panel
+expects and how restoration to 9600 is guaranteed. Do not fake an accepted baud
+change merely to pass the UI. Then separately investigate the read-only login
+and inventory exchange. Upgrade transfer remains a later, separately authorized
+stage after backup, image matching and recovery validation.

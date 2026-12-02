@@ -129,6 +129,10 @@ def handle(connection: socket.socket, password: bytes, host: str, port: int) -> 
             connection.sendall(encode(1, command, local[command], key,
                                      encrypted=encrypted, flags=0x38))
             continue
+        if kind == 3 and command == 0xfa and len(payload) == 1:
+            # A baud selector is transport metadata, not credential material.
+            # Record it without acknowledging or applying an unknown rate.
+            print(f"Requested baud selector: 0x{payload[0]:02x}; NOT applied", flush=True)
         print(f"BLOCKED type={kind} command=0x{command:02x} bytes={len(payload)}; closing", flush=True)
         return
 
