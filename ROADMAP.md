@@ -105,8 +105,13 @@ This is a custom BLE client gateway, not an ESPHome Bluetooth proxy.
       and host checks pass. No global settings or firmware changes.
 - [x] Trial 3 returned both bounded read replies with the socket option accepted;
       InField then reported error 74. All three approved trials are consumed.
-- [ ] Establish error-74 and record-response semantics offline; actual inventory
-      recognition and sustained InField stability remain unconfirmed.
+- [x] Screenshot shows an MG5050 device row and bootloader version, followed by
+      an InField access violation. Located the crash instruction offline; actual
+      failing caller remains unconfirmed.
+- [x] Correct F4 panel-stream release/authentication cleanup; add private-data-free
+      record control diagnostics with 38 passing host tests.
+- [ ] Establish error-74/status semantics and validate a fresh InField session
+      with firmware selection empty; sustained stability remains unconfirmed.
 - [ ] Validate inventory and a sustained actual InField session. Successful
       login alone does not complete this gate.
 - [ ] Source-backed panel-login/inventory exchange and completed stable InField

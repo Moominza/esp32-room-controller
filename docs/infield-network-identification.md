@@ -2,11 +2,19 @@
 
 Date: 2026-12-02. Identification only; NOT an upgrade implementation.
 
-## Current checkpoint: baud fallback and application login verified
+## Current checkpoint: device row observed; InField crash unresolved
 
-This section supersedes the earlier checkpoint details below. Full InField
-device inventory and a stable authenticated InField panel session remain open.
-The Product Login dialog alone is not proof of either.
+The owner's subsequent screenshot shows an MG5050 row with Main/RF 7.01.012
+and bootloader 2.06.002, followed by an InField.exe access violation at 0073AFE5
+writing address 00000068. This establishes UI device recognition, not completed
+inventory, sustained stability or upgrade compatibility. The earlier error-74
+report and this access violation are separate observations; their causal
+relationship is unconfirmed. A firmware file was selected in that screenshot;
+no upgrade was authorized or executed by this adapter.
+
+Offline inspection on 2026-12-02 found a definite adapter cleanup defect and
+prepared bounded control-field diagnostics, described at the end of this note.
+No further live trial was run. All previously approved trials remain consumed.
 
 The owner authorized temporary transport-rate experiments with PAI stopped.
 Original gateway firmware 0.4.0 supports authenticated management BAUD commands
@@ -637,3 +645,56 @@ proposing any additional narrowly scoped live test.
 
 Validation: 35 host adapter tests and 94 native tests passed; esp32dev built
 successfully without new compiler warnings.
+
+
+### Offline crash inspection and disconnect cleanup correction
+
+The installed InField 5.6.75 executable is UPX-packed. A temporary copy was
+unpacked using official UPX v5.3.1; the installed executable was not modified,
+executed under a debugger, or patched. Manufacturer binaries and unpacked copies
+are not committed. Reproducibility fingerprints (SHA-256):
+
+- Installed InField.exe: `7D4DE59E0921D815ECCE01FC99249D0CF2B5A142BD17F2CB9CDA4474FE8D3FC1`
+- Installed ParadoxNetwork.dll: `4D24964806E0CD09AB4005AD2EB2EAFDA8C34AF5E9E719E155FD0F7D70A673C4`
+
+At 0073AFD8, the executable starts a structure-copy routine. At the reported
+0073AFE5 instruction it executes `mov BYTE PTR [ebx], al`, with EBX assigned
+from the destination argument. The reported write address 00000068 is therefore
+consistent with an invalid destination pointer. Multiple call sites exist: for
+example, 00AA2685 calls an accessor at 00A78B24, adds 68 hex to its result, and
+calls the copy routine at 00AA2696 without an intervening null check. A null
+accessor result could reproduce this destination. This is a static candidate,
+not an observed call stack or proof of the specific failing caller. It does not
+establish a panel fault, firmware incompatibility, or a safe executable patch.
+
+The installed DLL's Process_RecordUpload at 00627DA0 checks response status
+before copying 26 data bytes from offset 10 (00627E34..00627E62). Thus envelope
+validation alone is insufficient to call a record successful. The prior live
+reply's status/count were not retained, and cannot now be reconstructed without
+another read. Error 74's manufacturer meaning remains unverified. The adapter
+now logs only status nibble, record type/number and the raw count field after
+checksum/header validation. Count-field units and status meanings remain open;
+no record body, credentials or identifiers are logged or newly exposed.
+
+A separate confirmed lifecycle defect was corrected: local F4 upload/download
+disconnect acknowledged the client but left the persistent panel socket held
+until frontend TCP closure. It now releases that socket immediately and clears
+its panel-authenticated state and cached login passport, even if the frontend
+stays connected. Process-wide read/login allowances are not replenished. No
+panel logout, reset, write, automatic retry or firmware command is introduced.
+PAI 3.8.1 client_connection.py independently names F4 as
+`upload_download_disconnection`; its session implementation is not otherwise
+claimed identical. This cleanup fix is not a demonstrated access-violation fix.
+
+Validation: 38 host tests pass, including an authenticated session that sends
+F4 then attempts another read: the backend is released and that read is blocked
+without consuming a fresh inventory allowance. Metadata tests verify checksum
+rejection and omission of private fixture contents. All 94 native tests pass;
+esp32dev builds without new compiler warnings. No diagnostic listeners remain.
+
+Next controlled application test: start a fresh InField process with firmware
+selection empty, and observe whether the device row is followed by a crash
+without selecting a firmware file. Before any new live read, obtain a new narrow
+allowance and use the corrected status diagnostics. Do not start an upgrade.
+This separates device detection from firmware-file/UI handling; a clean run or
+a crash would still require analysis, not an automatic firmware-transfer test.

@@ -6,6 +6,13 @@ Versions follow [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- Offline InField access-violation investigation located the reported invalid
+  destination write; the failing caller and error-74 meaning remain unconfirmed.
+  F4 now releases the adapter's panel stream and invalidates panel authentication
+  immediately. Record diagnostics expose only validated control fields, never
+  opaque contents. Thirty-eight host tests, 94 native tests and ESP32 build pass;
+  no additional live reads, firmware changes or upgrades were performed.
+
 - Read trial 2 logged in but received only 64 bytes including a valid live event
   while awaiting block-0000; the record query was not reached. Added an optional
   Windows per-socket ACK-frequency experiment, validated on loopback and guarded

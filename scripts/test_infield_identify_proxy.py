@@ -24,6 +24,74 @@ class Fragments:
 
 
 class ProxyTests(unittest.TestCase):
+    def test_record_metadata_excludes_opaque_contents_and_checks_integrity(self):
+        body = bytearray(36)
+        body[:10] = bytes.fromhex("c200250300080001001a")
+        body[10:26] = b"PRIVATE CONTENT!"
+        reply = simulation.packet(body)
+        metadata = proxy.record_reply_metadata(reply)
+        self.assertEqual(metadata, {"status_nibble": 2, "record_type": 8,
+                                    "record_number": 1, "count_field": 26})
+        self.assertNotIn("PRIVATE", repr(metadata))
+        damaged = bytearray(reply)
+        damaged[-1] ^= 1
+        with self.assertRaises(ValueError):
+            proxy.record_reply_metadata(bytes(damaged))
+        with self.assertRaises(ValueError):
+            proxy.record_reply_metadata(bytes(37))
+
+    def test_local_disconnect_releases_panel_without_replenishing_budgets(self):
+        connection, transport = Mock(), Mock()
+        budget = [0]
+        auth_header = bytearray(16)
+        auth_header[3:6] = bytes([3, 1, 0xf0])
+        close_header = bytearray(auth_header)
+        close_header[5] = 0xf4
+        read_header = bytearray(auth_header)
+        read_header[3], read_header[5] = 4, 0
+        read = simulation.packet(b"\x50" + bytes(35))
+        with patch.object(proxy, "read_message", side_effect=[
+                (auth_header, b"demo"), (close_header, b""), (read_header, read)]):
+            with patch.object(proxy, "panel_status_read") as panel_read:
+                proxy._handle(connection, b"demo", "unused.invalid", 0,
+                              inventory_budget=budget, login_budget=budget,
+                              record_budget=budget, transport=transport)
+        transport.close.assert_called_once_with()
+        transport.exchange.assert_not_called()
+        panel_read.assert_not_called()
+        self.assertEqual(budget, [0])
+
+    def test_disconnect_invalidates_an_authenticated_panel_session(self):
+        connection, transport = Mock(), Mock()
+        def header(kind, command):
+            result = bytearray(16)
+            result[3:6] = bytes([kind, 1, command])
+            return result
+        passport_body = bytearray(36)
+        passport_body[4] = 65
+        passport = simulation.packet(passport_body)
+        start = simulation.packet(b"\x5f\x20" + bytes(34))
+        query = simulation.packet(b"\x50" + bytes(35))
+        login_budget, inventory_budget = [1], [1]
+        incoming = [(header(3, 0xf0), b"demo"),
+                    (header(4, 0), proxy.IDENTIFY),
+                    (header(4, 0), start), (header(4, 0), passport),
+                    (header(3, 0xf4), b""), (header(4, 0), query)]
+        with contextlib.ExitStack() as stack:
+            stack.enter_context(patch.object(proxy, "read_message", side_effect=incoming))
+            stack.enter_context(patch.object(proxy, "panel_identification", return_value=proxy.IDENTIFY))
+            stack.enter_context(patch.object(proxy, "panel_start", return_value=passport))
+            login = stack.enter_context(patch.object(proxy, "panel_login", return_value=b"\x10" + bytes(36)))
+            reader = stack.enter_context(patch.object(proxy, "panel_status_read"))
+            proxy._handle(connection, b"demo", "unused.invalid", 0, allow_start=True,
+                          login_budget=login_budget, canonical_login_mode=True,
+                          inventory_budget=inventory_budget, transport=transport)
+        login.assert_called_once()
+        transport.close.assert_called_once_with()
+        reader.assert_not_called()
+        self.assertEqual(login_budget, [0])
+        self.assertEqual(inventory_budget, [1])
+
     def test_windows_ack_option_uses_one_byte_and_stays_socket_local(self):
         import ctypes
         connection = Mock()
@@ -166,6 +234,10 @@ class ProxyTests(unittest.TestCase):
         request[:10] = bytes.fromhex("c80025030008000000f8")
         request = simulation.packet(request)
         start = b"\x5f\x20" + bytes(31) + b"\x02\x00\x00\x81"
+        record_body = bytearray(36)
+        record_body[:10] = bytes.fromhex("c200250300080000001a")
+        record_body[10:29] = b"opaque record reply"
+        record_reply = simulation.packet(record_body)
         for logged_in, encrypted, budget in ((False, True, [1]), (True, False, [1]),
                                               (True, True, None), (True, True, [1])):
             allowed = logged_in and encrypted and budget is not None
@@ -178,12 +250,12 @@ class ProxyTests(unittest.TestCase):
                 if allowed:
                     header, reply = proxy.read_message(client, key)
                     self.assertEqual(header[4] & 1, 1)
-                    self.assertEqual(reply, b"opaque record reply")
+                    self.assertEqual(reply, record_reply)
                     client.sendall(proxy.encode(4, 0, request, key))
                 self.assertEqual(client.recv(1), b"")
             with patch.object(proxy, "panel_start", return_value=bytes(passport)):
                 with patch.object(proxy, "panel_login", return_value=b"\x10" + bytes(36)):
-                    with patch.object(proxy, "panel_record_upload", return_value=b"opaque record reply") as reader:
+                    with patch.object(proxy, "panel_record_upload", return_value=record_reply) as reader:
                         self.session(proxy.encode(3, 0xf0, b"demo", b"demo"), after,
                                      allow_start=True, login_budget=[1], canonical_login_mode=True,
                                      record_budget=budget)

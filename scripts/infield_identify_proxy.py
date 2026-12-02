@@ -345,6 +345,17 @@ def record_reply_matches(reply):
             and int.from_bytes(reply[6:8], "big") in range(248))
 
 
+def record_reply_metadata(reply):
+    """Control fields only; a matching envelope is not semantic success."""
+    if (not record_reply_matches(reply)
+            or sum(reply[:-1]) % 256 != reply[-1]):
+        raise ValueError("Invalid record reply envelope")
+    return {"status_nibble": reply[0] & 0x0f,
+            "record_type": int.from_bytes(reply[4:6], "big"),
+            "record_number": int.from_bytes(reply[6:8], "big"),
+            "count_field": int.from_bytes(reply[8:10], "big")}
+
+
 def panel_record_upload(host, port, payload, *, transport=None):
     if canonical_record_upload(payload) != payload:
         raise ValueError("Blocked non-canonical record request")
@@ -475,9 +486,11 @@ def _handle(connection: socket.socket, password: bytes, host: str, port: int,
                 record_budget[0] -= 1  # Before I/O; one query / one reply, no retries.
                 print("Attempting approved type-8 record read once", flush=True)
                 reply = panel_record_upload(host, port, query, **transport_args)
+                metadata = record_reply_metadata(reply)
                 connection.sendall(encode(2, command, reply, key,
                                          encrypted=True, subcommand=header[6]))
-                print("One validated record-upload reply returned; contents not logged", flush=True)
+                print(f"Record reply control metadata: {metadata}", flush=True)
+                print("One structurally validated record reply returned; semantic success unconfirmed", flush=True)
                 continue
         if (kind, command) == (4, 0) and payload and payload[0] == 0x50:
             inventory_request = len(payload) == 37 and payload[2:4] == bytes(2)
@@ -569,6 +582,16 @@ def _handle(connection: socket.socket, password: bytes, host: str, port: int,
         if kind == 3 and command in local:
             connection.sendall(encode(1, command, local[command], key,
                                      encrypted=encrypted, flags=0x38))
+            if command == 0xf4:
+                # Upload/download disconnect ends panel access even if the
+                # frontend TCP connection remains open. Never send a panel
+                # logout/reset or replenish one-use process budgets here.
+                if transport is not None:
+                    transport.close()
+                panel_authenticated = False
+                passport = None
+                start_source = None
+                print("IP upload/download disconnected; panel stream released", flush=True)
             continue
         if kind == 3 and command == 0xfa and len(payload) == 1:
             # A baud selector is transport metadata, not credential material.
