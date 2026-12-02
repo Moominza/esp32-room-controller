@@ -35,7 +35,19 @@ class SimulatedBaud:
         return selector in range(5)  # Fictional transport; no management call.
 
 
-def run_session(connection, key):
+def record_fixture(mode):
+    """Synthetic control comparison, never a replay of private panel data."""
+    if mode not in ("status0-empty", "status2-empty"):
+        raise ValueError("Unknown synthetic record mode")
+    response = bytearray(36)
+    response[:10] = bytes.fromhex("c0002503000800000000")
+    response[0] |= 2 if mode == "status2-empty" else 0
+    return packet(response)
+
+
+def run_session(connection, key, record_mode="blocked"):
+    if record_mode not in ("blocked", "status0-empty", "status2-empty"):
+        raise ValueError("Unknown simulation mode")
     identification, passport, login_reply = fixtures()
     def read_reply(host, port, query, **kwargs):
         if protocol.canonical_status_read(query, allow_inventory_zero=True) != query:
@@ -43,6 +55,10 @@ def run_session(connection, key):
         response = bytearray(36)
         response[:4] = query[:4]
         return packet(response)  # Fictional zero-filled block, never real data.
+    def record_reply(host, port, query, **kwargs):
+        if protocol.canonical_record_upload(query) != query:
+            raise ValueError("Simulation rejected non-canonical record query")
+        return record_fixture(record_mode)
     output = io.StringIO()
     try:
         with contextlib.ExitStack() as stack:
@@ -51,12 +67,14 @@ def run_session(connection, key):
             stack.enter_context(patch.object(protocol, "panel_start", return_value=passport))
             stack.enter_context(patch.object(protocol, "panel_login", return_value=login_reply))
             stack.enter_context(patch.object(protocol, "panel_status_read", side_effect=read_reply))
+            stack.enter_context(patch.object(protocol, "panel_record_upload", side_effect=record_reply))
             # Defense against a forgotten live path: all backend connects fail.
             stack.enter_context(patch.object(socket, "create_connection",
                                              side_effect=RuntimeError("Simulation forbids backend connections")))
             protocol.handle(connection, key, "SIMULATION.invalid", 0, SimulatedBaud(),
                             allow_start=True, login_budget=[1], canonical_login_mode=True,
-                            status_reads=True, inventory_budget=[1])
+                            status_reads=True, inventory_budget=[1],
+                            record_budget=[1] if record_mode != "blocked" else None)
     finally:
         for line in output.getvalue().splitlines():
             print("SIMULATION: " + line, flush=True)
@@ -68,13 +86,15 @@ def main():
     parser.add_argument("--bind", default="127.0.0.1")
     parser.add_argument("--port", type=int, default=10003)
     parser.add_argument("--lifetime", type=int, default=600)
+    parser.add_argument("--record-mode", choices=("blocked", "status0-empty", "status2-empty"),
+                        default="blocked", help="Synthetic controls only; both have fictional zero data")
     args = parser.parse_args()
     key = args.key_file.read_bytes().strip()
     if not 4 <= len(key) <= 32 or not 1 <= args.lifetime <= 900:
         parser.error("Key length must be 4-32; lifetime 1-900 seconds")
     import time
     expiry = time.monotonic() + args.lifetime
-    print(f"SIMULATION ONLY listening on {args.bind}:{args.port}; no alarm backend", flush=True)
+    print(f"SIMULATION ONLY listening on {args.bind}:{args.port}; no alarm backend; mode={args.record_mode}", flush=True)
     with socket.socket() as server:
         server.bind((args.bind, args.port))
         server.listen(1)
@@ -90,7 +110,7 @@ def main():
                 if peer[0] not in ("127.0.0.1", args.bind):
                     continue
                 try:
-                    run_session(connection, key)
+                    run_session(connection, key, args.record_mode)
                 except (OSError, EOFError, ValueError) as error:
                     print(f"SIMULATION ended: {type(error).__name__}; no exception contents", flush=True)
 

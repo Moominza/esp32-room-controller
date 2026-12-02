@@ -115,6 +115,9 @@ This is a custom BLE client gateway, not an ESPHome Bluetooth proxy.
 - [x] Owner confirmed EC 74 recurs with firmware selection empty; selected file
       is not a necessary trigger. Manufacturer record-handler branch verified as
       checksum validation rather than low-nibble status decoding.
+- [x] Prepare isolated synthetic status-0/status-2 record comparison; 40 host
+      tests pass and every simulator mode denies alarm-backend connections.
+- [ ] Run actual InField comparison with fictional credentials and empty firmware.
 - [ ] Establish error-74/status semantics; sustained InField stability and the
       separate access-violation cause remain unconfirmed.
 - [ ] Validate inventory and a sustained actual InField session. Successful

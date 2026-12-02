@@ -739,3 +739,28 @@ Those are the exact values checked in Process_RecordUpload at 00627E10 and
 meaning of the record reply's low status nibble. Status 2 must not be labelled
 rejection, unsupported feature, or success on this evidence. Count-field 0
 also remains uninterpreted. No data was fabricated to suppress EC 74.
+
+
+### Prepared isolated status-field comparison (not yet run in InField)
+
+The simulator now offers `--record-mode blocked` (default), `status0-empty`,
+and `status2-empty`. The two optional modes answer one canonical type-8 request
+with a synthetic 37-byte record frame: type 8, number 0, count field 0 and
+26 zero data bytes. Only the low opcode nibble and resulting checksum differ.
+Neither reply is a replay of the panel's private contents, nor claimed to be
+a semantically valid inventory. Both modes retain the simulator's unconditional
+backend-connection denial. No gateway-management interface is used.
+
+Host validation passes 40 tests, including the identical-body comparison,
+checksum validation, exact request restriction, one-use budget selection, and
+backend denial in every mode. This is preparation for an actual InField
+application comparison, not proof that either fixture reproduces or resolves
+EC 74. Different simulated results would isolate a status-field effect for
+these fixtures; matching results would not establish that the real opaque
+record body is irrelevant.
+
+Run the simulator on the PC-only port 10003 with the existing local IP key.
+Use fictional Product Login values 1111/1111, firmware selection empty, and
+record the UI result once per mode. Keep the physical alarm disconnected from
+this experiment; no PAI stop or gateway connection is required. An InField
+login dialog still requires manual user entry under the Computer Use guidance.

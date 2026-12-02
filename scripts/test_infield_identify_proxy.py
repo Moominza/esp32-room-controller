@@ -281,9 +281,39 @@ class ProxyTests(unittest.TestCase):
     def test_simulation_forbids_any_backend_connection(self):
         def accidental_backend(*args, **kwargs):
             socket.create_connection(("192.168.0.160", 10001))
-        with patch.object(proxy, "handle", side_effect=accidental_backend):
-            with self.assertRaisesRegex(RuntimeError, "Simulation forbids"):
-                simulation.run_session(Mock(), b"demo")
+        for mode in ("blocked", "status0-empty", "status2-empty"):
+            with patch.object(proxy, "handle", side_effect=accidental_backend):
+                with self.assertRaisesRegex(RuntimeError, "Simulation forbids"):
+                    simulation.run_session(Mock(), b"demo", mode)
+
+    def test_synthetic_record_comparison_changes_only_status_and_checksum(self):
+        clear = simulation.record_fixture("status0-empty")
+        alternate = simulation.record_fixture("status2-empty")
+        self.assertEqual(clear[1:36], alternate[1:36])
+        for mode, status in (("status0-empty", 0), ("status2-empty", 2)):
+            reply = simulation.record_fixture(mode)
+            self.assertEqual(proxy.record_reply_metadata(reply),
+                             {"status_nibble": status, "record_type": 8,
+                              "record_number": 0, "count_field": 0})
+            self.assertEqual(reply[10:36], bytes(26))
+        with self.assertRaises(ValueError):
+            simulation.record_fixture("unknown")
+
+    def test_simulated_record_mode_remains_bounded_and_has_no_real_backend(self):
+        query = bytearray(36)
+        query[:10] = bytes.fromhex("c80025030008000000f8")
+        query = simulation.packet(query)
+        for mode in ("status0-empty", "status2-empty"):
+            def inspect(*args, **kwargs):
+                self.assertEqual(kwargs["record_budget"], [1])
+                self.assertEqual(proxy.panel_record_upload("SIMULATION.invalid", 0, query),
+                                 simulation.record_fixture(mode))
+                with self.assertRaises(ValueError):
+                    proxy.panel_record_upload("SIMULATION.invalid", 0, bytes(37))
+            with patch.object(proxy, "handle", side_effect=inspect):
+                simulation.run_session(Mock(), b"demo", mode)
+        with self.assertRaises(ValueError):
+            simulation.run_session(Mock(), b"demo", "unknown")
 
     def test_simulation_inspects_control_header_without_logging_payload(self):
         client, server = socket.socketpair()

@@ -6,6 +6,11 @@ Versions follow [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- Software-only InField simulator modes compare synthetic record status 0 and 2
+  with identical zero-filled bodies and count 0. Backend connections remain
+  forbidden in every mode; default record forwarding remains blocked. Forty
+  host tests pass. Actual InField UI comparison has not yet been performed.
+
 - Owner confirmed EC 74 with firmware selection empty. Corrected the offline
   interpretation of manufacturer record-handler checks: they validate checksum,
   rather than establish status-nibble semantics. No additional live test ran.
