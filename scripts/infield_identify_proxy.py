@@ -2,7 +2,8 @@
 
 Wire layout/AES interoperability reference: ParadoxAlarmInterface/pai 3.8.1,
 paradox/connections/ip/parsers.py and paradox/lib/crypto.py (EPL-2.0).
-Only the exact legacy 37-byte InitiateCommunication query may reach the panel.
+Default: only the exact legacy InitiateCommunication query reaches the panel.
+An opt-in additionally permits one strictly validated StartCommunication query.
 """
 from __future__ import annotations
 
@@ -16,6 +17,7 @@ import time
 from cryptography.hazmat.primitives.ciphers import Cipher, algorithms, modes
 
 IDENTIFY = bytes([0x72]) + bytes(35) + bytes([0x72])
+IDENTIFY_VARIANT_ONE = bytes([0x72, 1]) + bytes(34) + bytes([0x73])
 MAX_PAYLOAD = 512
 
 
@@ -45,10 +47,10 @@ def encode(kind: int, command: int, payload: bytes, key: bytes,
     return bytes(header) + wire
 
 
-def read_exact(connection: socket.socket, size: int) -> bytes:
+def read_exact(connection: socket.socket, size: int, timeout: float = 4) -> bytes:
     result = bytearray()
     # One absolute deadline, not a timeout renewed by each trickled byte.
-    deadline = time.monotonic() + 4
+    deadline = time.monotonic() + timeout
     while len(result) < size:
         remaining = deadline - time.monotonic()
         if remaining <= 0:
@@ -62,7 +64,9 @@ def read_exact(connection: socket.socket, size: int) -> bytes:
 
 
 def read_message(connection: socket.socket, key: bytes) -> tuple[bytes, bytes]:
-    header = read_exact(connection, 16)
+    # Allow user interaction / normal 10-second keep-alive gaps, while bounding
+    # partial-frame delivery separately from the idle wait.
+    header = read_exact(connection, 1, timeout=60) + read_exact(connection, 15)
     size = int.from_bytes(header[1:3], "little")
     if header[0] != 0xaa or size > MAX_PAYLOAD:
         raise ValueError("Invalid IP frame")
@@ -76,23 +80,117 @@ def identification_allowed(kind: int, command: int, payload: bytes) -> bool:
     return (kind, command) in ((3, 0xf5), (4, 0)) and payload == IDENTIFY
 
 
+def canonical_identification(kind: int, command: int, payload: bytes):
+    if identification_allowed(kind, command, payload):
+        return IDENTIFY
+    # Observed InField variant: only byte 1 differs (value 1), plus checksum.
+    # Its full semantics remain unknown. This experimental translation sends
+    # ONLY the established read-only query, never the unknown variant itself.
+    # It cannot implement any requested mode change or fabricate its outcome.
+    if (kind, command) in ((3, 0xf5), (4, 0)) and payload == IDENTIFY_VARIANT_ONE:
+        return IDENTIFY
+    return None
+
+
 def panel_identification(host: str, port: int, payload: bytes) -> bytes:
     if payload != IDENTIFY:
         raise ValueError("Blocked non-identification request")
     with socket.create_connection((host, port), timeout=3) as panel:
         panel.sendall(payload)
-        reply = read_exact(panel, 37)
+        reply = read_exact(panel, 37, timeout=1)
     if sum(reply[:-1]) % 256 != reply[-1] or reply[0] >> 4 != 7 or reply[1] != 0xff:
         raise ValueError("Invalid panel identification response")
     return reply
 
 
-def handle(connection: socket.socket, password: bytes, host: str, port: int) -> None:
+def start_allowed(kind: int, command: int, payload: bytes) -> bool:
+    # PAI 3.8.1 hardware/parsers.py StartCommunication, restricted to Winload
+    # direct/IP sources with zero user ID. No password or write fields exist.
+    return ((kind, command) == (4, 0) and len(payload) == 37
+            and payload[:2] == b"\x5f\x20" and payload[2:33] == bytes(31)
+            and payload[33] in (1, 2) and payload[34:36] == bytes(2)
+            and sum(payload[:-1]) % 256 == payload[-1])
+
+
+def panel_start(host: str, port: int, payload: bytes) -> bytes:
+    if not start_allowed(4, 0, payload):
+        raise ValueError("Blocked invalid start query")
+    with socket.create_connection((host, port), timeout=3) as panel:
+        panel.sendall(payload)
+        reply = read_exact(panel, 37, timeout=2)
+    # MG5050 legacy application response only. Never log response contents:
+    # they include the panel ID. No other model or bootloader is accepted.
+    if sum(reply[:-1]) % 256 != reply[-1] or reply[0] >> 4 != 0 or reply[4] != 65:
+        raise ValueError("Invalid MG5050 start response")
+    return reply
+
+
+class GatewayBaud:
+    # 0=9600, 3=57600 and 4=115200 observed in InField display/traffic.
+    # 1/2 remain provisional until corroborated; no firmware writes.
+    RATES = {0: 9600, 1: 19200, 2: 38400, 3: 57600, 4: 115200}
+
+    def __init__(self, host: str, key_file: Path):
+        self.host, self.key_file = host, key_file
+        self.restoration_needed = False
+
+    def command(self, command: str) -> str:
+        if command != "STATUS" and command not in {f"BAUD {r}" for r in self.RATES.values()}:
+            raise ValueError("Disallowed management command")
+        key = self.key_file.read_bytes().strip()
+        with socket.create_connection((self.host, 10002), timeout=3) as management:
+            management.settimeout(3)
+            management.sendall(key + b" " + command.encode("ascii") + b"\n")
+            reply = bytearray()
+            while len(reply) < 2048:
+                part = management.recv(min(256, 2048 - len(reply)))
+                if not part:
+                    break
+                reply.extend(part)
+        return reply.decode("ascii")
+
+    def status(self) -> dict:
+        return dict(line.split(": ", 1) for line in self.command("STATUS").splitlines()
+                    if ": " in line)
+
+    def set_rate(self, rate: int) -> bool:
+        fields = self.status()
+        if (fields.get("Mode") != "UART" or fields.get("PAI connected") != "0"
+                or fields.get("Firmware") != "0.4.0"):
+            return False
+        if fields.get("Baud") != str(rate):
+            # Mark before sending: an acknowledgement can be lost after a change.
+            self.restoration_needed = True
+            if not self.command(f"BAUD {rate}").startswith(f"OK: Baud {rate}"):
+                return False
+        return self.status().get("Baud") == str(rate)
+
+    def select(self, selector: int) -> bool:
+        rate = self.RATES.get(selector)
+        if rate is None or not self.set_rate(rate):
+            return False
+        print(f"UART read-back verified: selector={selector} actual_baud={rate}", flush=True)
+        return True
+
+    def restore(self) -> None:
+        if self.restoration_needed:
+            if not self.set_rate(9600):
+                raise RuntimeError("Could not verify restoration to UART 9600")
+            self.restoration_needed = False
+            print("Gateway UART 9600 restoration verified", flush=True)
+
+
+def handle(connection: socket.socket, password: bytes, host: str, port: int,
+           baud_controller=None, allow_start: bool = False) -> None:
     key = password
     authenticated = False
     identifications = 0
-    deadline = time.monotonic() + 90
-    for _ in range(24):
+    last_identification = None
+    unsupported_rate_requests = 0
+    translated_variant_requests = 0
+    starts = 0
+    deadline = time.monotonic() + 900
+    for _ in range(256):
         if time.monotonic() >= deadline:
             break
         header, payload = read_message(connection, key)
@@ -112,12 +210,35 @@ def handle(connection: socket.socket, password: bytes, host: str, port: int) -> 
             authenticated = True
             print("IP authentication succeeded", flush=True)
             continue
-        if identification_allowed(kind, command, payload):
-            if identifications >= 3:
+        identification = canonical_identification(kind, command, payload)
+        if allow_start and last_identification is not None and start_allowed(kind, command, payload):
+            if starts:
+                print("Start handshake repeat blocked; no login retry", flush=True)
+                return
+            starts += 1
+            reply = panel_start(host, port, payload)
+            connection.sendall(encode(2, command, reply, key,
+                                     encrypted=encrypted, subcommand=header[6]))
+            print("MG5050 start handshake reply received; panel login remains blocked", flush=True)
+            continue
+        if identification is not None:
+            if payload != IDENTIFY:
+                translated_variant_requests += 1
+                if translated_variant_requests > 1:
+                    print("Variant did not progress with read-only response; stopping", flush=True)
+                    return
+            if identifications >= 32:
                 print("Identification limit reached", flush=True)
                 return
-            reply = panel_identification(host, port, payload)
             identifications += 1
+            try:
+                reply = panel_identification(host, port, identification)
+            except (TimeoutError, EOFError):
+                print("No identification response at current UART rate; no synthetic response sent", flush=True)
+                continue
+            last_identification = reply
+            if payload != identification:
+                print("Experimental variant translation: only canonical read-only query forwarded", flush=True)
             print("Panel identification received: 37 bytes, checksum valid", flush=True)
             connection.sendall(encode(1 if kind == 3 else 2, command, reply, key,
                                      encrypted=encrypted, subcommand=header[6]))
@@ -132,7 +253,31 @@ def handle(connection: socket.socket, password: bytes, host: str, port: int) -> 
         if kind == 3 and command == 0xfa and len(payload) == 1:
             # A baud selector is transport metadata, not credential material.
             # Record it without acknowledging or applying an unknown rate.
-            print(f"Requested baud selector: 0x{payload[0]:02x}; NOT applied", flush=True)
+            print(f"Requested baud selector: 0x{payload[0]:02x}", flush=True)
+            accepted_selector = payload[0]
+            if accepted_selector == 7:
+                unsupported_rate_requests += 1
+                if unsupported_rate_requests > 2:
+                    print("Unsupported-rate negotiation loop; stopping", flush=True)
+                    return
+                # Report the supported, read-back-verified selector 4 rather
+                # than pretending the unsupported requested rate was applied.
+                accepted_selector = 4
+            if baud_controller is not None and baud_controller.select(accepted_selector):
+                if accepted_selector != payload[0]:
+                    print(f"Unsupported selector {payload[0]}; reporting actual selector {accepted_selector}", flush=True)
+                connection.sendall(encode(1, command, bytes([accepted_selector]), key,
+                                         encrypted=encrypted, subcommand=header[6]))
+                continue
+        if (kind, command) in ((3, 0xf5), (4, 0)) and payload:
+            print(f"Blocked serial command byte: 0x{payload[0]:02x}; length={len(payload)}", flush=True)
+            if payload[0] == 0x72 and last_identification is not None:
+                differences = [i for i, (a, b) in enumerate(zip(payload, last_identification)) if a != b]
+                print(f"Compared with last identification: same_length={len(payload)==len(last_identification)} changed_offsets={differences}", flush=True)
+                if len(payload) == 37:
+                    query_differences = [i for i in range(36) if payload[i] != IDENTIFY[i]]
+                    print(f"Compared with plain query: changed_offsets={query_differences}; checksum_valid={sum(payload[:-1])%256==payload[-1]}", flush=True)
+                    print(f"Blocked query byte 1: {payload[1]}", flush=True)
         print(f"BLOCKED type={kind} command=0x{command:02x} bytes={len(payload)}; closing", flush=True)
         return
 
@@ -146,12 +291,20 @@ def main() -> None:
     parser.add_argument("--gateway", default="192.168.0.160")
     parser.add_argument("--gateway-port", type=int, default=10001)
     parser.add_argument("--lifetime", type=int, default=900)
+    parser.add_argument("--negotiate-baud", action="store_true",
+                        help="Experimentally negotiate actual gateway UART rates with read-back")
+    parser.add_argument("--gateway-key-file", type=Path)
+    parser.add_argument("--start-handshake", action="store_true",
+                        help="Allow one source-validated MG5050 start query, never password login")
     args = parser.parse_args()
     password = args.key_file.read_bytes().strip()
     if not 4 <= len(password) <= 32:
         parser.error("Key file must contain 4-32 bytes")
     if not 1 <= args.lifetime <= 1800:
         parser.error("Lifetime must be 1-1800 seconds")
+    if args.negotiate_baud and args.gateway_key_file is None:
+        parser.error("Baud negotiation requires gateway key file for actual setting verification")
+    controller = GatewayBaud(args.gateway, args.gateway_key_file) if args.negotiate_baud else None
     with socket.socket() as server:
         server.bind((args.bind, args.port))
         server.listen(1)
@@ -170,10 +323,16 @@ def main() -> None:
                     print("Rejected non-local client", flush=True)
                     continue
                 try:
-                    handle(connection, password, args.gateway, args.gateway_port)
+                    handle(connection, password, args.gateway, args.gateway_port, controller,
+                           args.start_handshake)
                 except (OSError, EOFError, ValueError):
                     # Exceptions may embed packet/key material; never log their text.
                     print("Session ended: transport or validation failure", flush=True)
+                finally:
+                    # Restoration failure is fatal, not a recoverable client
+                    # failure after which another experiment could begin.
+                    if controller is not None:
+                        controller.restore()
             print("Client connection closed", flush=True)
         print("Proxy stopped", flush=True)
 

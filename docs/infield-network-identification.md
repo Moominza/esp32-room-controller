@@ -2,6 +2,101 @@
 
 Date: 2026-12-02. Identification only; NOT an upgrade implementation.
 
+## Current checkpoint: actual baud fallback verified
+
+This section supersedes the earlier checkpoint details below. Full InField
+device inventory and a stable authenticated InField panel session remain open.
+The Product Login dialog alone is not proof of either.
+
+The owner authorized temporary transport-rate experiments with PAI stopped.
+Original gateway firmware 0.4.0 supports authenticated management BAUD commands
+while no raw client is connected. The adapter now optionally uses that facility,
+checks UART mode, firmware and client ownership, and reads the resulting rate
+back before acknowledging FA. It restores 9600 at session end; failure to verify
+restoration stops the server. Abrupt process termination cannot guarantee cleanup,
+so management read-back is required before returning the connection to PAI.
+No panel setting, gateway firmware or panel firmware was changed.
+
+| Evidence | Observation | What it establishes |
+| --- | --- | --- |
+| Real InField display and FA traffic | Selector 3 at 57600; selector 4 at 115200; selector 0 at 9600 | These three selector mappings are corroborated |
+| Gateway management read-back | Actual UART changed to requested supported rates | A gateway reflash is unnecessary for this transport control |
+| Real InField fallback | Unsupported selector 7 answered with actual supported selector 4; InField subsequently requested selector 0 | Observed client accepts this truthful supported-rate fallback |
+| Real panel identification | No identification response at tested higher UART rates; valid response at 9600 | Application identification works at 9600 in these trials; no conclusion about bootloader rates |
+| Real InField follow-up | Canonical identification followed by a 37-byte variant differing at byte 1 (value 1) and checksum | Variant semantics remain unestablished; it is not proven to be a length field |
+| Narrow experimental translation | Only that exact variant is replaced locally with the canonical read-only query; actual reply returned unchanged; InField reached Product Login | Progress to credential entry, not successful panel login or bootloader inventory |
+| Synthetic client soak | 300.0 seconds, six IP sessions, 143 valid identification replies, zero failures | Bounded read-only transport stability; not InField or upgrade stability |
+
+An early hypothesis that selector 3 meant 9600 was disproved by InField's
+57600 display and abandoned. A later hypothesis that the variant's byte 1 was
+the frame length was also disproved: its observed value was 1, not 37.
+These are rejected hypotheses, not compatibility claims.
+
+Selectors 1/2 are provisionally mapped to 19200/38400 in the experimental table.
+Synthetic hardware rate cycling verified setting/read-back at those rates, but
+did not independently establish InField's selector meanings. Selector 7's numeric
+requested baud is not established here. The adapter never reports that selector
+7 was applied; it reports selector 4 only after verifying actual 115200.
+
+The variant itself never reaches the alarm. Its substitution cannot implement
+an unknown requested mode change. Only one translated request is accepted per
+session; a repetition stops the experiment. Authentication, reset, bootloader
+entry, erase, program, alarm and output payloads remain blocked. No credentials
+are written to logs. Product Login requires a manual owner handoff under the
+Computer Use skill, and the panel-login protocol is not yet enabled.
+
+The current limits are 32 identification attempts, 256 IP messages and 900 seconds
+per session; at most ten sessions per process. An idle frame wait is 60 seconds,
+with separate bounded header/body deadlines. The configured server lifetime
+bounds accepting new sessions, not an already active session's duration.
+
+To enable actual baud control, add these options to the command below:
+
+```powershell
+--negotiate-baud --gateway-key-file secrets.gateway-management.secret
+```
+
+For a separate read-only synthetic stability measurement, disconnect InField
+and keep PAI stopped, then run against the listening adapter:
+
+```powershell
+python scripts/infield_probe_stability.py --host 127.0.0.1 --key-file secrets.infield-proxy.secret --out captures/infield-stability.json --duration 300 --interval 2
+```
+
+The measured response times were 78–125 ms, mean 99.2 ms. PC idle was not assured;
+these numbers are not compared with another run or a performance guarantee.
+Raw captures and local measurement output remain ignored. Fourteen host tests
+cover filtering, canonical substitution, repeat limits, verified baud replies,
+lost acknowledgements and restoration marking. The existing 94 native tests and
+ESP32 build are regression checks, not InField hardware qualification.
+
+Next gate: identify the application-requested panel-login/inventory exchange
+from applicable source and a credential-free description of the actual request.
+Do not expand to transparent forwarding to satisfy the UI. Reaching a bootloader
+or transferring firmware needs its own validated protocol, image compatibility,
+backup/recovery arrangement and authorization.
+
+### Next handshake isolated successfully
+
+After Product Login, real InField sent a 37-byte serial opcode 0x5F. This was
+blocked in that run. Inspection of the exact PAI 3.8.1
+[StartCommunication parser](https://github.com/ParadoxAlarmInterface/pai/blob/3.8.1/paradox/hardware/parsers.py)
+identified the application handshake. The opt-in `--start-handshake` now allows
+one strictly validated request after identification: opcode 5F, validation 20,
+31 zero padding bytes, Winload source 1/2, zero user ID and correct checksum.
+The response must be a checksum-valid legacy MG5050 application reply. No reply
+contents or panel ID are logged. Authentication remains blocked; the option
+does not authorize a bootloader entry or any settings/firmware write.
+
+A synthetic client exercised this new path on the live panel and obtained the
+expected 37-byte MG5050 response. This proves that specific handshake through
+the original gateway, not that the full InField login/inventory now works.
+The host suite checks default rejection, strict shape validation, opt-in
+acceptance and rejection of a second start request. Native regression passed
+94/94 and the ESP32 build completed without compiler warnings.
+
+## Earlier checkpoints (historical)
+
 ## Why an adapter is needed
 
 The deployed Leonardo firmware 0.4.0 exposes a transparent TCP serial connection

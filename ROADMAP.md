@@ -60,6 +60,15 @@ This is a custom BLE client gateway, not an ESPHome Bluetooth proxy.
 
 ## Paradox integration (research, separate milestone)
 
+- [x] Original-gateway baud control/read-back and actual InField fallback to
+      9600; canonical identification replies and Product Login observed.
+      Synthetic five-minute soak: 143 replies, six sessions, zero failures.
+      [Evidence and limits](docs/infield-network-identification.md).
+- [x] Source-backed, opt-in MG5050 StartCommunication shape filter; live
+      synthetic handshake reply validated. Panel password login remains blocked.
+- [ ] Source-backed panel-login/inventory exchange and completed stable InField
+      connection; firmware transfer remains blocked.
+
 - [x] Host-only InField identification adapter: bounded authenticated framing,
       exact read-only payload allowlist, six automated host tests and a live
       synthetic-client identification round trip through original Leonardo.

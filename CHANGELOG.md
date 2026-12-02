@@ -6,6 +6,14 @@ Versions follow [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- InField baud experiment: authenticated control and read-back of the original
+  Leonardo UART, actual InField fallback to 9600, and verified session-end
+  restoration. Narrow identification variant translation reaches Product Login;
+  panel login/inventory and firmware transfer remain unverified and blocked.
+  Fourteen host tests and a synthetic 300-second, 143-reply read-only soak passed.
+  Opt-in, strictly validated MG5050 StartCommunication also passed a live
+  synthetic round trip; no password authentication is forwarded.
+
 - InField follow-up: real client authenticated and received checksum-valid panel
   identification through the filtered adapter, reaching Product Login. Its FA
   baud request was blocked; rate negotiation, full inventory and upgrades remain
