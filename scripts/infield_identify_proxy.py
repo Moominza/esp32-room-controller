@@ -577,8 +577,11 @@ def _handle(connection: socket.socket, password: bytes, host: str, port: int,
                                      encrypted=encrypted, subcommand=header[6]))
             continue
         # Only these local IP session controls have replies. Nothing is forwarded.
+        # Installed InField DLL F4 dispatcher 0x644246 -> VMT+B8 ->
+        # 0x6451CC accepts exactly 01 (0x6451F5..0x64520B). PAI's 00
+        # response for a session not marked CLOSING is not compatible here.
         local = {0xf2: b"\x00", 0xf3: b"\x01" + bytes(16),
-                 0xf4: b"\x00", 0xf8: b"\x01"}
+                 0xf4: b"\x01", 0xf8: b"\x01"}
         if kind == 3 and command in local:
             connection.sendall(encode(1, command, local[command], key,
                                      encrypted=encrypted, flags=0x38))

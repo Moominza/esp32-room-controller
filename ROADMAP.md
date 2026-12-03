@@ -121,6 +121,9 @@ This is a custom BLE client gateway, not an ESPHome Bluetooth proxy.
       inconsistent simulated build bytes (decimal 12 versus hex 12).
 - [x] Correct simulator rate-path mismatch: higher-rate identification silence
       and response on fallback to 9600, with 42 passing host tests.
+- [x] Exact EC-74 warning identifies unsupported IP/PCS response. Manufacturer
+      F4 handler expects 01; corrected local 00 reply with encrypted-wire test.
+- [ ] Confirm corrected F4 acknowledgement in software-only InField discovery.
 - [ ] Reach the synthetic record path in actual InField before comparing statuses;
       use fictional credentials and verify firmware selection empty.
 - [ ] Establish error-74/status semantics; sustained InField stability and the

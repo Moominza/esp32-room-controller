@@ -60,6 +60,14 @@ class ProxyTests(unittest.TestCase):
         transport.exchange.assert_not_called()
         panel_read.assert_not_called()
         self.assertEqual(budget, [0])
+        # Check the actual encrypted acknowledgement, not only backend cleanup.
+        auth_wire = connection.sendall.call_args_list[0].args[0]
+        _, auth = proxy.read_message(Fragments(auth_wire), b"demo")
+        close_wire = connection.sendall.call_args_list[1].args[0]
+        close_header, close_reply = proxy.read_message(Fragments(close_wire), auth[1:17])
+        self.assertEqual((close_header[3], close_header[5]), (1, 0xf4))
+        self.assertEqual(close_header[4] & 1, 1)
+        self.assertEqual(close_reply, b"\x01")
 
     def test_disconnect_invalidates_an_authenticated_panel_session(self):
         connection, transport = Mock(), Mock()

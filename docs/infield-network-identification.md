@@ -818,3 +818,31 @@ application validation of this correction remains pending. The exact full
 EC-74 message/location was requested because the prior screen observation
 showed Result OK, not the reported error; no manufacturer error meaning has
 been assigned without that evidence.
+
+
+### 2026-12-03: exact EC-74 warning and source-backed F4 correction
+
+The owner supplied the actual warning: "IP/PCS module returned an unsupported
+response. Please review product and software versions then try again. Error
+Code: 74." The simulator trace now follows the observed high-rate silence and
+fallback to selector 0, but again ends at F4 without application login or C8.
+This rules out claiming that these simulator warnings test record status.
+
+Inspection found a concrete IP-session response incompatibility. Installed
+ParadoxNetwork.dll dispatches F4 at 00644246 through virtual slot B8
+(00644268). Class metadata resolves that slot to 006451CC for TPIDXXXX_IP100
+and its ParadoxNetwork, AutoDetect, Winload_37, Unified_SP and Winload_Variable
+stacks. The handler reads one payload byte at 006451E6..006451F2 and accepts
+exactly 01 at 006451F5..00645209; otherwise it returns 83000001 at 0064520B.
+Our local F4 stub returned 00. PAI's conditional F4 reply was copied without
+replicating its closing-state semantics, so PAI interoperability was insufficient
+evidence for this InField acknowledgement.
+
+The adapter now acknowledges local F4 with 01, while retaining immediate panel
+stream release, authentication invalidation and consumed-budget preservation.
+No F4 message is forwarded to the panel. A regression decrypts the actual
+authenticated response and verifies IP-response type, F4 command, encryption and
+01 payload alongside backend cleanup. All 42 host tests pass. This is a verified
+parser/stub mismatch and a strong candidate explanation for the observed
+IP/PCS warning; disappearance of EC 74 in actual InField is not yet verified.
+The separate access violation and record-response semantics remain unresolved.

@@ -6,6 +6,11 @@ Versions follow [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- Exact EC-74 screenshot narrowed the error to an unsupported IP/PCS response.
+  Manufacturer F4 parser accepts payload 01; corrected our incompatible 00
+  acknowledgement and verified the encrypted reply plus disconnect cleanup in
+  host tests. Actual InField confirmation remains pending; no live read ran.
+
 - Corrected a simulator discovery-path mismatch: identification now models the
   observed panel's silence at higher selected rates and response after fallback
   to 9600, instead of answering at every rate. Forty-two host tests pass. The
