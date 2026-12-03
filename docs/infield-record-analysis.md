@@ -122,3 +122,37 @@ Before trial 2, prioritize application reply/sequence validation rather than
 changing passwords, UART rate, or blindly increasing timeouts. Timing is one
 observation, not a controlled performance comparison; PC-idle confirmation
 was requested but not independently established.
+
+
+## Offline next gate: checksum selector and complete local disconnect
+
+Executable 006EC404 uses additive checksum when its selector is true and an
+8-bit reflected CRC otherwise (006EC464). The common communicator method at
+00ABD988 derives that selector from the current connection object's mode.
+Static presence of both algorithms is insufficient reason to replace the
+actual panel's checksum or claim that EC 82 is a checksum error. No checksum
+translation was added.
+
+A distinct source-backed local-session defect was found instead. DLL
+00644168 dispatches FF through virtual slot E0, which the IP100 class resolves
+to 00644E00. That response parser accepts byte 00 or 01 and reports success;
+other values return 83000001. Disconnect builder 00644DB0 sends 16 bytes from
+object offset A7. Connect-response parser 00644B94 reads 25 bytes at A6, with
+the session key at A7..B6, establishing the FF payload as that session key.
+The adapter previously blocked FF and closed without a response.
+
+The adapter now answers local FF with encrypted 00 only after authenticated F4
+release, for an encrypted 16-byte request matching the current ephemeral session
+key in constant time. It then ends the frontend session. An intervening acquire
+or StartCommunication invalidates the release state. No FF payload or session
+key is printed, no command reaches the panel, no read allowance is replenished,
+and invalid closes end without a reply. Rejection diagnostics report only
+release/encryption/key-match booleans and length.
+
+Forty-four host tests pass, including valid encrypted wire acknowledgement,
+wrong/stale-length tokens, unencrypted requests, missing F4, reacquisition,
+unchanged consumed budgets and no backend exchange. This is a real protocol
+completion correction, but EC-82 causation remains unverified. Test it first
+with the isolated status2-empty simulator, preserving the remaining two live
+batch attempts. The previous packet order cannot establish whether FF follows
+an existing product error or introduces a separate teardown error.

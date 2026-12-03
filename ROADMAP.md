@@ -140,8 +140,10 @@ This is a custom BLE client gateway, not an ESPHome Bluetooth proxy.
 - [x] Add payload-free timing/already-buffered-count diagnostic; 43 host tests pass.
 - [x] Batch attempt 1: reply93ms / received37 / buffered0; F4 after250ms.
       One observation, not controlled performance evidence; listener stopped.
-- [ ] Establish a distinct reply/sequence diagnostic before spending batch
-      attempt 2; two approved attempts remain.
+- [x] Find and implement source-backed encrypted FF close acknowledgement with
+      session-key validation and 44 host tests; no backend operation.
+- [ ] Validate FF correction in software-only InField before deciding whether to
+      spend batch attempt 2; two approved live attempts remain.
 - [ ] Establish active product handler and accepted reply contract before
       proposing another live login; EC 82 remains unresolved.
 - [ ] Establish record-response/product-error semantics offline; full InField

@@ -6,6 +6,11 @@ Versions follow [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- Source-backed local FF disconnect completion: after F4, accept only an encrypted
+  request matching the current 16-byte session key, acknowledge encrypted 00 and
+  close locally. No panel command or budget reset. Forty-four host tests pass;
+  software-only application verification pending, EC-82 causation unconfirmed.
+
 - Bounded batch attempt 1 measured a real record reply in 93 ms (37 received
   bytes, zero process-buffered bytes); InField disconnected 250 ms after relay.
   Listener stopped, gateway idle at 9600 verified; two batch attempts remain.

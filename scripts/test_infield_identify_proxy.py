@@ -24,6 +24,46 @@ class Fragments:
 
 
 class ProxyTests(unittest.TestCase):
+    def test_ip_disconnect_acknowledges_only_encrypted_matching_released_session(self):
+        key = b"AB" * 8
+        def header(command, encrypted=True):
+            result = bytearray(16)
+            result[3:6] = bytes([3, int(encrypted), command])
+            return result
+        for released, encrypted, payload, reacquired in (
+                (True, True, key, False), (False, True, key, False),
+                (True, False, key, False), (True, True, b"WRONG SESSION!!!", False),
+                (True, True, key[:-1], False), (True, True, key, True)):
+            connection, transport = Mock(), Mock()
+            messages = [(header(0xf0), b"demo")]
+            if released:
+                messages.append((header(0xf4), b""))
+            if reacquired:
+                messages.append((header(0xf3), b""))
+            messages.append((header(0xff, encrypted), payload))
+            budgets = [0]
+            output = io.StringIO()
+            with contextlib.redirect_stdout(output):
+                with patch.object(proxy.os, "urandom", return_value=b"\xab" * 8):
+                    with patch.object(proxy, "read_message", side_effect=messages):
+                        proxy._handle(connection, b"demo", "unused.invalid", 0,
+                                      transport=transport, login_budget=budgets,
+                                      inventory_budget=budgets, record_budget=budgets)
+            allowed = released and not reacquired and encrypted and payload == key
+            expected_calls = 1 + int(released) + int(reacquired) + int(allowed)
+            self.assertEqual(connection.sendall.call_count, expected_calls)
+            if allowed:
+                wire = connection.sendall.call_args.args[0]
+                response_header, response = proxy.read_message(Fragments(wire), key)
+                self.assertEqual((response_header[3], response_header[5]), (1, 0xff))
+                self.assertEqual(response_header[4] & 1, 1)
+                self.assertEqual(response, b"\x00")
+            self.assertEqual(transport.close.call_count, int(released))
+            transport.exchange.assert_not_called()
+            self.assertEqual(budgets, [0])
+            self.assertNotIn(key.decode(), output.getvalue())
+            self.assertNotIn("WRONG SESSION", output.getvalue())
+
     def test_record_transport_summary_counts_existing_buffer_without_io(self):
         transport = proxy.PanelSession("unused.invalid", 0)
         private = b"PRIVATE BUFFER CONTENT"
