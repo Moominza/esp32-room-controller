@@ -6,6 +6,11 @@ Versions follow [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- Actual InField now reaches fictional product login and both reads in the
+  isolated simulator after the F4 acknowledgement correction. Owner reports
+  EC 82 rather than EC 74 after the synthetic status-2/count-0 record. Prepared
+  an otherwise identical status-0 comparison; outcome pending. No live panel used.
+
 - Permit an explicitly selected one-hour software-only simulator window. The
   previous F4-corrected listener expired without any client request, so that
   attempt did not validate or disprove the acknowledgement correction.

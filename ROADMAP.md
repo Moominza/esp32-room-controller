@@ -125,9 +125,11 @@ This is a custom BLE client gateway, not an ESPHome Bluetooth proxy.
       F4 handler expects 01; corrected local 00 reply with encrypted-wire test.
 - [x] Diagnose expired F4-test listener with no client traffic; allow an explicit
       bounded one-hour simulator window for manual testing.
-- [ ] Confirm corrected F4 acknowledgement in software-only InField discovery.
-- [ ] Reach the synthetic record path in actual InField before comparing statuses;
-      use fictional credentials and verify firmware selection empty.
+- [x] Corrected F4 acknowledgement progressed actual InField to fictional login
+      and both simulated reads; EC 82 followed the empty status-2 record.
+- [x] Reach the synthetic record path in actual InField with fictional login.
+- [ ] Compare otherwise identical status-0/status-2 records and investigate the
+      remaining product communication failure; local FF remains blocked.
 - [ ] Establish error-74/status semantics; sustained InField stability and the
       separate access-violation cause remain unconfirmed.
 - [ ] Validate inventory and a sustained actual InField session. Successful

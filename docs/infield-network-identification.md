@@ -861,3 +861,28 @@ The simulator's optional lifetime maximum is now 3600 seconds (default remains
 backend denial. This permits a one-hour manual test window without repeatedly
 expiring before the owner's attempt. Session framing/read bounds are unchanged.
 The operational adapter and gateway firmware are unchanged.
+
+
+### F4-corrected simulator reaches product login; EC 82 follows empty record
+
+The owner reported EC 82: "Failed to communicate with product. Please review
+all communication settings and software versions, then try again." Unlike the
+previous attempts, the trace shows discovery completing, F4 followed by local
+FF (16-byte payload, blocked), then a new authenticated IP session reaching
+StartCommunication, fictional application login, block-0000 and the synthetic
+record reply (status 2 / type 8 / number 0 / count 0). A final F4 and blocked FF
+followed. Thus the record fixture was actually reached, and EC 74 was not
+reported for this run. This is software-only progress, not a real panel login
+or completed inventory.
+
+FF payload contents were not logged, forwarded or interpreted. PAI 3.8.1
+connections/ip/parsers.py names FF `disconnect`; the applicable InField payload
+and reply requirements have not yet been verified. Timing in this trace does
+not establish whether EC 82 originates from the empty record, another fixture
+limitation, or blocked local control handling. No response to FF is invented.
+
+Prepared the status0-empty comparison at the same isolated port, with every
+other fixture byte/control unchanged except the opcode nibble and checksum.
+The comparison outcome is pending. This A/B comparison can isolate a difference
+for these synthetic fixtures; it cannot establish the actual opaque panel
+record's validity or contents. No live alarm connection was used.
