@@ -138,7 +138,10 @@ This is a custom BLE client gateway, not an ESPHome Bluetooth proxy.
 - [x] Owner authorized bounded development/live batches; defined first batch
       maximum three manual attempts with exact read limits and stop conditions.
 - [x] Add payload-free timing/already-buffered-count diagnostic; 43 host tests pass.
-- [ ] Run the first bounded diagnostic attempt with an otherwise idle PC.
+- [x] Batch attempt 1: reply93ms / received37 / buffered0; F4 after250ms.
+      One observation, not controlled performance evidence; listener stopped.
+- [ ] Establish a distinct reply/sequence diagnostic before spending batch
+      attempt 2; two approved attempts remain.
 - [ ] Establish active product handler and accepted reply contract before
       proposing another live login; EC 82 remains unresolved.
 - [ ] Establish record-response/product-error semantics offline; full InField

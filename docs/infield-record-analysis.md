@@ -95,3 +95,30 @@ be consistent with waiting, but does not identify an active InField handler or
 prove a timeout cause. No timing comparison is valid unless the PC is otherwise
 idle. Diagnostic host tests verify no socket calls, no buffer mutation and no
 private fixture contents in the counts summary.
+
+
+## Batch 1, attempt 1: observed timing and buffer counts
+
+The actual panel authenticated; block-0000 and the structurally valid type-8
+reply were returned. The record exchange took 93 ms, with 37 received bytes
+and zero bytes left in the adapter's process buffer when the reply was selected.
+Reply control fields were again status 2 / type 8 / number 0 / count 0.
+InField sent F4 250 ms after the reply was sent and FF 359 ms after it.
+The trace establishes a prompt record reply and prompt client teardown, not
+a long wait for the first serial response. It does not identify the failed
+application check or prove the record is semantically valid.
+
+Zero process-buffered bytes rules out an already-received coalesced tail in
+that buffer at selection time; it cannot rule out pending socket/UART data or
+later replies. No additional socket drain or record delivery was performed.
+No inference about a longer stream should bypass the existing one-reply bound.
+The trace alone does not establish the UI error shown during this attempt.
+
+The listener was stopped and trial 1 marked consumed. Two attempts remain in
+the approved batch, but an unchanged repeat has no distinct diagnostic purpose.
+Management verified gateway firmware 0.4.0, UART 9600, raw client 0, zero write
+errors and connection count 459. There were no writes, resets or alarm outputs.
+Before trial 2, prioritize application reply/sequence validation rather than
+changing passwords, UART rate, or blindly increasing timeouts. Timing is one
+observation, not a controlled performance comparison; PC-idle confirmation
+was requested but not independently established.

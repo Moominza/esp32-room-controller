@@ -6,6 +6,11 @@ Versions follow [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- Bounded batch attempt 1 measured a real record reply in 93 ms (37 received
+  bytes, zero process-buffered bytes); InField disconnected 250 ms after relay.
+  Listener stopped, gateway idle at 9600 verified; two batch attempts remain.
+  The failed application check remains unidentified; no timeout workaround claimed.
+
 - Owner-authorized bounded batch capped at three manual live login/two-read
   attempts, with stop conditions and unchanged privacy/read limits. Added record
   exchange timing and counts of already received/buffered bytes without draining
