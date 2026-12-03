@@ -310,3 +310,8 @@ Versions follow [Semantic Versioning](https://semver.org/).
 
 - Owner confirmed EC 82 after the quiet-gate exchange. Validated reply framing
   and accepted login do not establish inventory success; live testing stopped.
+
+- Extended EC-82 desk review with primary online sources and installed serializer/
+  validator checks. Qualified conditional source-4 behavior; retained fixed
+  37-byte scope. No evidence-backed wire fix found; next gate is software-only
+  active-handler tracing, with live adapter stopped.

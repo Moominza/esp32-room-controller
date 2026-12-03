@@ -324,7 +324,7 @@ def canonical_login(payload: bytes, passport: bytes, *, preserve_source=False):
     query[10:12] = payload[10:12]
     query[12] = 0x19
     # PAI common.py: Winload Direct/IP/GSM/Dialer = 1/2/3/4.
-    # DLL installer-login builder 0x620088 uses dialer source 4.
+    # DLL 0x620088 conditionally selects dialer source 4; not universal.
     source = payload[33] if preserve_source else 2
     if source not in (1, 2, 3, 4):
         return None
@@ -355,7 +355,7 @@ def canonical_status_read(payload: bytes, *, allow_inventory_zero: bool = False,
 def record_upload_metadata(payload: bytes):
     # Installed WinLoad37 serializer 0x627ABC, RecordTransferMessage:
     # C8 00 25 action, then three big-endian words; upload action is 3.
-    # Inspect only control parameters. No C8 request is forwarded.
+    # Inspect only control parameters; forwarding requires the separate exact whitelist.
     if not (len(payload) == 37 and payload[:4] == b"\xc8\x00\x25\x03"
             and sum(payload[:-1]) % 256 == payload[-1]):
         return None

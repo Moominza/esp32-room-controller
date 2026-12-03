@@ -374,3 +374,83 @@ field 0 remain semantically unverified; do not describe the record transfer
 as successful inventory retrieval. Next offline work must establish the active
 record decoder and required reply semantics/context, before changing the wire
 format or requesting a further live trial. The quiet gate is not a proven fix.
+
+## Extended online and installed-code review after confirmed EC 82
+
+Reviewed 2026-12-03. Offline only; no panel connection or new listener.
+
+### Online evidence and its limits
+
+- [Paradox InField product page](https://www.paradox.com/products/cat_software/software.asp?CATID=9&SUBCATID=186)
+  documents remote IP100/PCS and local 307USB/CV4USB connections and automatic
+  transfer-speed adjustment. It does not document compatibility with an arbitrary
+  transparent TCP bridge, nor explain this EC 82. Its displayed 5.6.69 differs
+  from installed 5.6.75; this does not justify downgrading software.
+- [Paradox IP150 family page](https://www.paradox.com/Products/CAT_GSMIPVOICE/IP.asp?CATID=3&SUBCATID=38)
+  explicitly lists InField access and MG5050 compatibility for IP150+. This
+  establishes a genuine supported interface, not functional equivalence of our
+  synthetic IP module or a requirement to purchase one to continue research.
+- [PAI source](https://github.com/ParadoxAlarmInterface/pai/blob/v3.8.1/paradox/interfaces/ip_interface/client_connection.py)
+  inspected in the local 3.8.1 checkout leaves F5/FB handling unimplemented.
+  Its normal monitoring/programming support therefore cannot establish complete
+  InField support. Its F4 response also differs from the installed InField
+  parser, as already demonstrated experimentally. Absence in PAI is not absence
+  in the panel.
+- Searches for the exact InField EC-82 wording, MG5050/82 and record-transfer
+  names found no authoritative protocol explanation or reproducible fix.
+  Reports involving real IP-module firmware/version restrictions describe
+  different topologies. Do not apply their upgrade/downgrade/reset procedures
+  to a Leonardo installation with no physical IP150.
+
+### Installed-code checks and actionable limits
+
+Rechecked the previously identified manufacturer routines against the unchanged
+binaries. DLL 00627ABC builds the fixed record request, writes ten header bytes
+at 00627B70..00627B7D, and copies a body only for action 4 at
+00627B80..00627B9F. Action 3 is the observed read. At 00627BCB..00627BDC it
+explicitly sets expected response size 0x25 and command class C0. This supports
+keeping the 37-byte response bound. The variable serializer's 4227-byte formula
+is not a correction for this fixed serializer.
+
+DLL 00627BF4 dispatches action 3 to 00627DA0; the latter validates checksum and
+copies 26 bytes starting at packet offset 10 at 00627E3D..00627E73. It does not
+itself prove the body is valid inventory data, decode count-zero as failure,
+or assign a record error meaning to low nibble 2. No real opaque body was
+retained, decoded or inspected during this review.
+
+The executable contains a separate MG send path at 00AE5D1C. Its C8 branch at
+00AE5EEE..00AE5F43 consults the current command and state and follows a different
+completion path from ordinary commands; its validator at 00AE7304 additionally
+checks current-command fields. This is evidence that session context matters,
+not proof that these functions were active in the failed live transaction.
+The running handler must be established before changing its presumed contract.
+
+The login builder at DLL 00620088 conditionally writes metadata at offset 12
+and source 4 at offset 33 only when object flag A0 is set
+(0062016A..0062019A). The old shorthand that this builder 'uses source 4' must
+not be interpreted as a universal requirement. Actual observed InField source
+was 2, and source preservation did not change it. No forced-source-4 trial is
+justified by this static branch.
+
+PAI's IP response flags also differ from this narrow adapter in some paths.
+That is a compatibility question, not an identified fix: several preceding
+replies were accepted with the existing envelope. Do not mirror arbitrary
+flags, fabricate catalogue contents, substitute success/status values or widen
+record delivery without validating the active manufacturer's handler.
+
+### Decision and next gate
+
+No new wire correction is supported by this review, so no further live login
+is requested and no firmware, settings, outputs or gateway software changed.
+The retained quiet gate is a bounded diagnostic, not an EC-82 remedy.
+
+The next useful experiment is software-only: identify the active record
+completion/validation handler using fictional credentials and a synthetic
+panel, recording only code locations, fixed control fields and return/result
+codes. No raw packet, credential, memory dump or product-data body should be
+captured; built-in hex-stream logging is unsuitable. First validate any tracing
+tool offline and ensure it has no panel backend. If the result demonstrates a
+specific adapter defect, implement and regression-test that defect before
+opening a fresh, explicitly bounded live attempt. A genuine reference
+transaction is another valid source of evidence if hardware later becomes
+available; none is currently available here.

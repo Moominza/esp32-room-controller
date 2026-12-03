@@ -234,3 +234,6 @@ updates selected, OTA deferred. Panel zone integration remains research.
 - [ ] Resolve post-record InField disconnect; stable connection not established.
 
 - [x] Record owner-confirmed EC 82 after quiet-gate trial; next gate is offline record-decoder analysis.
+
+- [x] Extended EC-82 online/static review; documented evidence and rejected unsupported remedies.
+- [ ] Establish active InField record handler in a software-only trace before further live tests.
