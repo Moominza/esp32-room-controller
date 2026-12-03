@@ -335,3 +335,17 @@ reply interleaving before proposing more live activity. Any bridge changes
 need isolated bench validation and identified hardware; the current gateway
 was not reflashed. The previously observed 64-byte partial stream and this
 event-only response make buffering/timing worth investigating, not diagnosed.
+
+## Next single diagnostic: passive event quiet gate
+
+After batch 1 exhausted its three attempts, the owner authorized one next live
+test. The optional `--quiet-before-inventory` consumes the one-read budget before
+passively receiving from the existing authenticated stream. It permits only
+checksum-valid complete E-class events, waits for a 75 ms receive gap, and caps
+the phase at 500 ms / 256 bytes. Unknown frames, partial frames at a gap, EOF,
+or exhausted bounds stop the attempt without sending the read. Event contents
+are neither logged nor forwarded. This tests timing, not a proven UART-loss fix.
+The exact CPU-identification, login, block0000 and single type8 record budgets
+remain unchanged; no writes, firmware transfer, reset or automatic retries.
+Host tests cover fragmented/coalesced events and fail-closed cases. Live result
+is pending. A receive gap does not establish electrical/UART quiet or health.

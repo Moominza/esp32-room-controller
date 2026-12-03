@@ -131,6 +131,40 @@ class PanelSession:
             self.connection = None
         self.pending.clear()
 
+    def await_event_quiet(self):
+        """Passive, bounded event-only drain; never sends or logs frame contents."""
+        if self.connection is None:
+            raise ValueError("Quiet gate requires existing authenticated stream")
+        started = time.monotonic()
+        deadline = started + 0.5
+        received = len(self.pending)
+        events = 0
+        if received >= 256:
+            raise ValueError("Passive pending byte bound")
+        while True:
+            while len(self.pending) >= 37:
+                frame = self.pending[:37]
+                if frame[0] >> 4 != 0xe or sum(frame[:-1]) % 256 != frame[-1]:
+                    raise ValueError("Unexpected frame at passive quiet gate")
+                del self.pending[:37]
+                events += 1
+            remaining = deadline - time.monotonic()
+            if remaining <= 0 or received >= 256:
+                raise TimeoutError("Passive quiet gate bound")
+            self.connection.settimeout(min(0.075, remaining))
+            try:
+                chunk = self.connection.recv(min(256 - received, 256))
+            except socket.timeout:
+                if self.pending or time.monotonic() >= deadline:
+                    raise TimeoutError("Incomplete or busy passive event stream")
+                print(f"Passive quiet gate: events={events} received_bytes={received} "
+                      f"elapsed_ms={round((time.monotonic() - started) * 1000)}", flush=True)
+                return
+            if not chunk:
+                raise EOFError("Panel stream closed at quiet gate")
+            self.pending.extend(chunk)
+            received += len(chunk)
+
     def exchange(self, payload: bytes, expected, timeout=3):
         self.observation = {"received_bytes": len(self.pending), "valid_frame_classes": {},
                             "c_headers": [], "record_headers": []}
@@ -461,7 +495,7 @@ def _handle(connection: socket.socket, password: bytes, host: str, port: int,
            baud_controller=None, allow_start: bool = False, login_budget=None,
            canonical_login_mode: bool = False, status_reads: bool = False,
            inventory_budget=None, transport=None, record_budget=None, cpu_budget=None,
-           preserve_client_source=False) -> None:
+           preserve_client_source=False, quiet_before_inventory=False) -> None:
     transport_args = {"transport": transport} if transport is not None else {}
     key = password
     authenticated = False
@@ -534,6 +568,10 @@ def _handle(connection: socket.socket, password: bytes, host: str, port: int,
             if inventory_request:
                 # Consume before I/O. No retries following a lost response.
                 inventory_budget[0] -= 1
+                if quiet_before_inventory:
+                    if transport is None:
+                        raise ValueError("Quiet gate requires persistent transport")
+                    transport.await_event_quiet()
                 reply = panel_status_read(host, port, query, allow_inventory_zero=True,
                                           source_id=read_source, **transport_args)
             else:
@@ -680,12 +718,12 @@ def _handle(connection: socket.socket, password: bytes, host: str, port: int,
 def handle(connection, password, host, port, baud_controller=None, allow_start=False,
            login_budget=None, canonical_login_mode=False, status_reads=False,
            inventory_budget=None, persistent_panel=False, record_budget=None,
-           immediate_acks=False, cpu_budget=None, preserve_client_source=False):
+           immediate_acks=False, cpu_budget=None, preserve_client_source=False, quiet_before_inventory=False):
     transport = PanelSession(host, port, immediate_acks=immediate_acks) if persistent_panel else None
     try:
         return _handle(connection, password, host, port, baud_controller, allow_start,
                        login_budget, canonical_login_mode, status_reads, inventory_budget, transport,
-                       record_budget, cpu_budget, preserve_client_source)
+                       record_budget, cpu_budget, preserve_client_source, quiet_before_inventory)
     finally:
         # Release raw stream before main() tries authenticated baud restoration.
         if transport is not None:
@@ -722,6 +760,8 @@ def main() -> None:
                         help="Relay one exact manufacturer CPU identification query unchanged; no translation")
     parser.add_argument("--preserve-client-source", action="store_true",
                         help="Preserve recognized genuine WinLoad login source 1-4 and use it for bounded block reads")
+    parser.add_argument("--quiet-before-inventory", action="store_true",
+                        help="Passive event-only quiet gate: 75ms gap, 500ms/256-byte caps before single block read")
     args = parser.parse_args()
     password = args.key_file.read_bytes().strip()
     if not 4 <= len(password) <= 32:
@@ -742,6 +782,8 @@ def main() -> None:
         parser.error("Inventory read requires single-attempt login option")
     if args.record_eight_once and not args.login_once:
         parser.error("Record probe requires single-attempt login option")
+    if args.quiet_before_inventory and not args.inventory_zero_once:
+        parser.error("Quiet gate requires single inventory read")
     controller = GatewayBaud(args.gateway, args.gateway_key_file) if args.negotiate_baud else None
     login_budget = [1] if args.login_once else None
     inventory_budget = [1] if args.inventory_zero_once else None
@@ -769,7 +811,8 @@ def main() -> None:
                            args.start_handshake, login_budget, args.canonical_login,
                            args.status_reads, inventory_budget, persistent_panel=True,
                            record_budget=record_budget, immediate_acks=args.immediate_acks,
-                           cpu_budget=cpu_budget, preserve_client_source=args.preserve_client_source)
+                           cpu_budget=cpu_budget, preserve_client_source=args.preserve_client_source,
+                           quiet_before_inventory=args.quiet_before_inventory)
                 except (OSError, EOFError, ValueError) as error:
                     # Exceptions may embed packet/key material; never log their text.
                     print(f"Session ended: {type(error).__name__}; exception details not logged", flush=True)

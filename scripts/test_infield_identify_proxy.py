@@ -24,6 +24,31 @@ class Fragments:
 
 
 class ProxyTests(unittest.TestCase):
+    def test_passive_quiet_gate_fragmented_events_without_transmit(self):
+        body = bytes([0xe0]) + bytes(35)
+        event = simulation.packet(body)
+        transport = proxy.PanelSession("unused", 1)
+        transport.connection = Mock()
+        transport.connection.recv.side_effect = [event[:12], event[12:] + event, socket.timeout()]
+        transport.await_event_quiet()
+        self.assertEqual(transport.pending, b"")
+        transport.connection.sendall.assert_not_called()
+
+    def test_passive_quiet_gate_stops_unknown_partial_closed_and_capped(self):
+        event = simulation.packet(bytes([0xe0]) + bytes(35))
+        cases = [([proxy.IDENTIFY], ValueError),
+                 ([event[:12], socket.timeout()], TimeoutError),
+                 ([b""], EOFError),
+                 ([event * 6 + event[:34]], TimeoutError),
+                 ([bytes([0xe0]) + bytes(36)], ValueError)]
+        for chunks, error in cases:
+            transport = proxy.PanelSession("unused", 1)
+            transport.connection = Mock()
+            transport.connection.recv.side_effect = chunks
+            with self.assertRaises(error):
+                transport.await_event_quiet()
+            transport.connection.sendall.assert_not_called()
+
     def test_source_preservation_changes_only_known_source_and_checksum(self):
         passport_body = bytearray(36)
         passport_body[4:10] = bytes([65, 7, 1, 12, 0x11, 0x11])

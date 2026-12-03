@@ -6,6 +6,11 @@ Versions follow [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- Prepared an opt-in passive event quiet gate before the single inventory read:
+  75 ms receive gap, 500 ms total and 256 byte caps; unexpected, partial or
+  malformed traffic stops the attempt. No extra commands or retries. Host
+  simulation passes; the next single live result remains pending.
+
 - Final batch trial authenticated with genuine InField source 2, unchanged from
   baseline. First block read timed out after one valid live event; record query
   not reached. Stopped listener, verified gateway idle9600 and marked batch

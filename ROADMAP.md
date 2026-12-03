@@ -226,3 +226,6 @@ updates selected, OTA deferred. Panel zone integration remains research.
 - [ ] Alarm output, disabled by default, with a validated electrical interface
       before any Paradox MG5050 connection
 - [ ] PIR, BH1750, SHT40, contacts, relays, buzzer, LEDs, Ethernet
+
+- [x] Implement bounded passive event-only quiet gate for next diagnostic (host tested).
+- [ ] Run one owner-authorized quiet-gate live trial; full InField stability unconfirmed.
