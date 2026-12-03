@@ -128,8 +128,11 @@ This is a custom BLE client gateway, not an ESPHome Bluetooth proxy.
 - [x] Corrected F4 acknowledgement progressed actual InField to fictional login
       and both simulated reads; EC 82 followed the empty status-2 record.
 - [x] Reach the synthetic record path in actual InField with fictional login.
-- [ ] Compare otherwise identical status-0/status-2 records and investigate the
-      remaining product communication failure; local FF remains blocked.
+- [x] Compare otherwise identical status-0/status-2 empty records: both reached
+      actual InField and EC 82; nibble change alone did not resolve the failure.
+- [ ] Validate corrected F4 with real panel replies under a new bounded read
+      approval; simulator payloads cannot establish real inventory acceptance.
+      Local FF remains blocked pending verified handling requirements.
 - [ ] Establish error-74/status semantics; sustained InField stability and the
       separate access-violation cause remain unconfirmed.
 - [ ] Validate inventory and a sustained actual InField session. Successful

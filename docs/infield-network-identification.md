@@ -886,3 +886,33 @@ other fixture byte/control unchanged except the opcode nibble and checksum.
 The comparison outcome is pending. This A/B comparison can isolate a difference
 for these synthetic fixtures; it cannot establish the actual opaque panel
 record's validity or contents. No live alarm connection was used.
+
+
+### Status comparison completed: both empty fixtures produce EC 82
+
+The owner reported the same EC 82 in the status0-empty run. Its trace confirms
+actual InField reached fictional application login, block-0000 and the record
+reply with status 0 / type 8 / number 0 / count 0, followed by F4 and blocked FF.
+The corresponding status2-empty run reached the same stages and EC 82. Only
+the record opcode nibble and checksum differed between these fixture modes.
+Changing that nibble alone therefore did not resolve the error for these
+empty synthetic bodies; this does not establish status-nibble irrelevance for
+real panel data. Both the block-0000 and record bodies are fictional zero data,
+so a valid product inventory cannot be inferred or required of this simulator.
+The simulator listener was stopped; no further identical fixture retry is useful.
+
+Further source inspection confirms the manufacturer class explicitly names
+the three words RecordType, RecordNo and RecordCount (DLL metadata at
+005B9E7D/005B9E94/005B9EA9), and its upload serializer expects a 37-byte C-class
+reply. This still does not establish the catalogue encoding, valid payload,
+record-count units, or complete transfer protocol. No invented catalogue is
+passed off as real data.
+
+The corrected F4 acknowledgement has only been validated with the isolated
+simulator. The prior live two-read attempts used the old 00 acknowledgement.
+A new narrowly approved real two-read trial through the corrected adapter can
+distinguish the fixture limitation from a continuing live communication failure.
+No new live login/read was run or authorized by this comparison. A read-only
+management check confirmed original gateway 0.4.0, UART 9600, raw client 0, zero
+write errors and unchanged raw connection counter 439. No gateway reflash,
+firmware operation, panel reset, output or configuration change is needed.

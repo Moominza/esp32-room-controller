@@ -6,6 +6,11 @@ Versions follow [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- Actual InField reached both synthetic record variants; status 0 and 2 with
+  identical empty bodies both produced EC 82. Stopped the simulator and recorded
+  the comparison's limits. Corrected F4 acknowledgement still awaits a newly
+  authorized bounded live-read trial; gateway verified idle at 9600.
+
 - Actual InField now reaches fictional product login and both reads in the
   isolated simulator after the F4 acknowledgement correction. Owner reports
   EC 82 rather than EC 74 after the synthetic status-2/count-0 record. Prepared
