@@ -101,13 +101,14 @@ def main():
     parser.add_argument("--key-file", type=Path, required=True)
     parser.add_argument("--bind", default="127.0.0.1")
     parser.add_argument("--port", type=int, default=10003)
-    parser.add_argument("--lifetime", type=int, default=600)
+    parser.add_argument("--lifetime", type=int, default=600,
+                        help="Listener window in seconds, bounded to 1-3600")
     parser.add_argument("--record-mode", choices=("blocked", "status0-empty", "status2-empty"),
                         default="blocked", help="Synthetic controls only; both have fictional zero data")
     args = parser.parse_args()
     key = args.key_file.read_bytes().strip()
-    if not 4 <= len(key) <= 32 or not 1 <= args.lifetime <= 900:
-        parser.error("Key length must be 4-32; lifetime 1-900 seconds")
+    if not 4 <= len(key) <= 32 or not 1 <= args.lifetime <= 3600:
+        parser.error("Key length must be 4-32; lifetime 1-3600 seconds")
     import time
     expiry = time.monotonic() + args.lifetime
     print(f"SIMULATION ONLY listening on {args.bind}:{args.port}; no alarm backend; mode={args.record_mode}", flush=True)

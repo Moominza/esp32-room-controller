@@ -846,3 +846,18 @@ authenticated response and verifies IP-response type, F4 command, encryption and
 parser/stub mismatch and a strong candidate explanation for the observed
 IP/PCS warning; disappearance of EC 74 in actual InField is not yet verified.
 The separate access violation and record-response semantics remain unresolved.
+
+
+### F4-corrected trial was not reached before listener expiry
+
+The next reported detecting/logging-in screen had no corresponding connection
+in the F4-corrected simulator log. The listener had expired: its last startup
+was 07:36:56 and the check was 07:53:21 local time on 2026-12-03, beyond the
+900-second window. The process and listener were absent; the PC still held
+192.168.0.248. This is not evidence that the corrected F4 response failed.
+
+The simulator's optional lifetime maximum is now 3600 seconds (default remains
+600), retaining finite sessions, authenticated same-PC access and unconditional
+backend denial. This permits a one-hour manual test window without repeatedly
+expiring before the owner's attempt. Session framing/read bounds are unchanged.
+The operational adapter and gateway firmware are unchanged.

@@ -123,6 +123,8 @@ This is a custom BLE client gateway, not an ESPHome Bluetooth proxy.
       and response on fallback to 9600, with 42 passing host tests.
 - [x] Exact EC-74 warning identifies unsupported IP/PCS response. Manufacturer
       F4 handler expects 01; corrected local 00 reply with encrypted-wire test.
+- [x] Diagnose expired F4-test listener with no client traffic; allow an explicit
+      bounded one-hour simulator window for manual testing.
 - [ ] Confirm corrected F4 acknowledgement in software-only InField discovery.
 - [ ] Reach the synthetic record path in actual InField before comparing statuses;
       use fictional credentials and verify firmware selection empty.

@@ -6,6 +6,10 @@ Versions follow [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- Permit an explicitly selected one-hour software-only simulator window. The
+  previous F4-corrected listener expired without any client request, so that
+  attempt did not validate or disprove the acknowledgement correction.
+
 - Exact EC-74 screenshot narrowed the error to an unsupported IP/PCS response.
   Manufacturer F4 parser accepts payload 01; corrected our incompatible 00
   acknowledgement and verified the encrypted reply plus disconnect cleanup in
