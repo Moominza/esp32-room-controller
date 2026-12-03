@@ -349,3 +349,15 @@ The exact CPU-identification, login, block0000 and single type8 record budgets
 remain unchanged; no writes, firmware transfer, reset or automatic retries.
 Host tests cover fragmented/coalesced events and fail-closed cases. Live result
 is pending. A receive gap does not establish electrical/UART quiet or health.
+
+### Quiet-gate live result
+
+One real trial authenticated successfully. Passive gate consumed one complete
+E event (37 bytes), reaching its receive gap after 78 ms. Block0000 returned
+a validated reply; the single type8 record reply arrived in 77 ms (37 bytes,
+no buffered remainder). InField sent F4 at 297 ms and FF at 391 ms after the
+record reply; FF remained blocked. Owner reported login. No stable-session
+claim: the client disconnected, and the earlier record-stage failure remains
+unresolved. Listener stopped after budgets consumed; gateway verified idle9600.
+The first-read success does not establish that the quiet gate fixed its
+intermittent timeout. No writes, resets or firmware transfers occurred.

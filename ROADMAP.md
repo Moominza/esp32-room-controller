@@ -229,3 +229,6 @@ updates selected, OTA deferred. Panel zone integration remains research.
 
 - [x] Implement bounded passive event-only quiet gate for next diagnostic (host tested).
 - [ ] Run one owner-authorized quiet-gate live trial; full InField stability unconfirmed.
+
+- [x] One quiet-gate live trial: authentication and bounded reads succeeded.
+- [ ] Resolve post-record InField disconnect; stable connection not established.

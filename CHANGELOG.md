@@ -303,3 +303,7 @@ Versions follow [Semantic Versioning](https://semver.org/).
 
 - Project, LD2410C protocol library, serial console, native tests and CI.
 - Serial line buffer lost the completed line on CR/LF (found by a test).
+
+- Quiet-gate live trial: accepted panel login, one event consumed in 78 ms,
+  successful block read and 77 ms record reply. InField then disconnected;
+  stability remains unconfirmed. Listener stopped and gateway idle9600 verified.
