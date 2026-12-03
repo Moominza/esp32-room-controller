@@ -232,3 +232,5 @@ updates selected, OTA deferred. Panel zone integration remains research.
 
 - [x] One quiet-gate live trial: authentication and bounded reads succeeded.
 - [ ] Resolve post-record InField disconnect; stable connection not established.
+
+- [x] Record owner-confirmed EC 82 after quiet-gate trial; next gate is offline record-decoder analysis.

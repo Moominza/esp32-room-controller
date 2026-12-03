@@ -307,3 +307,6 @@ Versions follow [Semantic Versioning](https://semver.org/).
 - Quiet-gate live trial: accepted panel login, one event consumed in 78 ms,
   successful block read and 77 ms record reply. InField then disconnected;
   stability remains unconfirmed. Listener stopped and gateway idle9600 verified.
+
+- Owner confirmed EC 82 after the quiet-gate exchange. Validated reply framing
+  and accepted login do not establish inventory success; live testing stopped.

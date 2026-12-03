@@ -5,7 +5,8 @@ Date: 2026-12-03. No live panel operation was performed for this analysis.
 Current status: the experimental FF acknowledgement was withdrawn after actual
 InField reported EC 74 in its simulator test. FF is again blocked locally. The
 working F4 acknowledgement and immediate backend release are retained. EC 82
-remains unresolved; two live batch attempts remain unspent.
+remains unresolved. Batch 1 and the subsequent single quiet-gate trial are
+consumed; all diagnostic listeners are stopped.
 
 ## Established observations
 
@@ -361,3 +362,15 @@ claim: the client disconnected, and the earlier record-stage failure remains
 unresolved. Listener stopped after budgets consumed; gateway verified idle9600.
 The first-read success does not establish that the quiet gate fixed its
 intermittent timeout. No writes, resets or firmware transfers occurred.
+
+### Owner-confirmed UI outcome: EC 82
+
+The owner confirmed EC 82 after the quiet-gate trial. Accepted authentication
+and checksum-valid read envelopes therefore did not produce successful InField
+operation. The 77 ms record exchange and F4 at 297 ms distinguish this from
+the earlier first-block timeout: increasing that read timeout or repeating
+credentials has no support as an EC-82 remedy. Low status nibble 2 and count
+field 0 remain semantically unverified; do not describe the record transfer
+as successful inventory retrieval. Next offline work must establish the active
+record decoder and required reply semantics/context, before changing the wire
+format or requesting a further live trial. The quiet gate is not a proven fix.
