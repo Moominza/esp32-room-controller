@@ -260,3 +260,44 @@ UART 9600, raw client 0, zero write errors and connection counter 469. Trial 2
 is consumed; one live attempt remains. The source-backed CPU correction stays;
 there is no basis for an unchanged third attempt. No credentials, serial
 identifier or opaque record contents are reproduced in this assessment.
+
+
+## Prepared final batch diagnostic: preserve genuine WinLoad source
+
+The owner requested preparation of the next live test and reaffirmed approval.
+One attempt remains in batch 1. The selected distinct diagnostic is the normal
+WinLoad client source: previous canonical login/read builders forced source 2
+(Winload_IP), discarding the actual InField source. Manufacturer installer-login
+builder 00620088 uses source 4; PAI 3.8.1 hardware/common.py independently names
+sources 1..4 Winload_Direct, Winload_IP, Winload_GSM and Winload_Dialer. This
+is a normal communication-source field, not an expansion-module identity.
+
+The explicit --preserve-client-source option keeps only a recognized original
+source 1..4 from InField's validated, identity-matched normal login. It still
+forwards the exact opaque password bytes unchanged, uses normal metadata 19,
+zero user ID and zeroed unverified metadata. It is not a full unfiltered
+InField login passthrough. The normal block-read builder uses that authenticated
+source consistently. The C8 record request has no new source field inserted;
+its validated ten control bytes/zero padding/checksum remain unchanged. CPU
+identification forwarding and all other protocol options stay as in attempt 2.
+
+Unknown/NeWare source values are rejected before login I/O. No credential
+guessing, alternate-code retry, writes, resets, outputs or firmware operation
+is added. Existing once-per-process login/block/record/CPU budgets remain.
+The diagnostic logs only the recognized source ID, not credentials or opaque
+metadata. If InField already supplies source 2, this is not a changed-source
+experiment; the recorded source must qualify any result interpretation.
+
+Forty-nine host tests pass, including fixed versus preserved login equality
+outside source/checksum, credential preservation, rejection of unrecognized
+sources and an authenticated source-4 session using source 4 for its single
+block read while blocking repetition. This is an evidence-backed controlled
+source experiment, not a demonstrated EC-82 remedy. Authentication rejection
+still terminates the process without retry. Final live validation is pending.
+
+
+For this final attempt the optional live-adapter listener window is bounded at
+one hour (default unchanged), matching the simulator's manual-test window.
+Previously several untouched reservations expired before the owner could
+connect. This only extends listening time: session deadlines, connection limits,
+UART ownership checks and all one-use read/authentication budgets are unchanged.

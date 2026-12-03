@@ -272,7 +272,7 @@ def panel_login(host: str, port: int, payload: bytes, passport: bytes, source: i
     return reply
 
 
-def canonical_login(payload: bytes, passport: bytes):
+def canonical_login(payload: bytes, passport: bytes, *, preserve_source=False):
     """Build only PAI's normal application login; discard extra client metadata.
 
     Credential bytes are taken unchanged from the manufacturer-verified offsets.
@@ -289,12 +289,17 @@ def canonical_login(payload: bytes, passport: bytes):
     query[4:10] = passport[4:10]
     query[10:12] = payload[10:12]
     query[12] = 0x19
-    query[33] = 2
+    # PAI common.py: Winload Direct/IP/GSM/Dialer = 1/2/3/4.
+    # DLL installer-login builder 0x620088 uses dialer source 4.
+    source = payload[33] if preserve_source else 2
+    if source not in (1, 2, 3, 4):
+        return None
+    query[33] = source
     query[-1] = sum(query[:-1]) % 256
     return bytes(query)
 
 
-def canonical_status_read(payload: bytes, *, allow_inventory_zero: bool = False):
+def canonical_status_read(payload: bytes, *, allow_inventory_zero: bool = False, source_id=2):
     # PAI 3.8.1 MG/SP RAM status blocks 0..7 only. Never read arbitrary EEPROM
     # (which may contain access codes). Unknown metadata is not forwarded.
     if not (len(payload) == 37 and payload[:2] == b"\x50\x00"
@@ -306,7 +311,9 @@ def canonical_status_read(payload: bytes, *, allow_inventory_zero: bool = False)
         return None
     query = bytearray(37)
     query[:4] = payload[:4]
-    query[33] = 2
+    if source_id not in (1, 2, 3, 4):
+        return None
+    query[33] = source_id
     query[-1] = sum(query[:-1]) % 256
     return bytes(query)
 
@@ -379,8 +386,9 @@ def panel_record_upload(host, port, payload, *, transport=None):
 
 
 def panel_status_read(host: str, port: int, payload: bytes, *, allow_inventory_zero=False,
-                      transport=None) -> bytes:
-    if canonical_status_read(payload, allow_inventory_zero=allow_inventory_zero) != payload:
+                      transport=None, source_id=2) -> bytes:
+    if canonical_status_read(payload, allow_inventory_zero=allow_inventory_zero,
+                             source_id=source_id) != payload:
         raise ValueError("Blocked non-status read")
     reply = exchange_panel(host, port, payload,
                            lambda p: (p[0] >> 4 == 5 and p[2:4] == payload[2:4]) or p[0] == 0x70,
@@ -452,7 +460,8 @@ class GatewayBaud:
 def _handle(connection: socket.socket, password: bytes, host: str, port: int,
            baud_controller=None, allow_start: bool = False, login_budget=None,
            canonical_login_mode: bool = False, status_reads: bool = False,
-           inventory_budget=None, transport=None, record_budget=None, cpu_budget=None) -> None:
+           inventory_budget=None, transport=None, record_budget=None, cpu_budget=None,
+           preserve_client_source=False) -> None:
     transport_args = {"transport": transport} if transport is not None else {}
     key = password
     authenticated = False
@@ -463,6 +472,7 @@ def _handle(connection: socket.socket, password: bytes, host: str, port: int,
     passport = None
     start_source = None
     panel_authenticated = False
+    panel_source = 2
     reads = 0
     record_returned_at = None
     deadline = time.monotonic() + 900
@@ -511,7 +521,9 @@ def _handle(connection: socket.socket, password: bytes, host: str, port: int,
             inventory_request = len(payload) == 37 and payload[2:4] == bytes(2)
             inventory_enabled = (inventory_budget is not None and inventory_budget[0] > 0
                                  and encrypted)
-            query = canonical_status_read(payload, allow_inventory_zero=inventory_enabled)
+            read_source = panel_source if preserve_client_source else 2
+            query = canonical_status_read(payload, allow_inventory_zero=inventory_enabled,
+                                          source_id=read_source)
             permitted = inventory_enabled if inventory_request else status_reads
             if not permitted or not panel_authenticated or query is None or reads >= 32:
                 if len(payload) == 37:
@@ -522,16 +534,18 @@ def _handle(connection: socket.socket, password: bytes, host: str, port: int,
             if inventory_request:
                 # Consume before I/O. No retries following a lost response.
                 inventory_budget[0] -= 1
-                reply = panel_status_read(host, port, query, allow_inventory_zero=True, **transport_args)
+                reply = panel_status_read(host, port, query, allow_inventory_zero=True,
+                                          source_id=read_source, **transport_args)
             else:
-                reply = panel_status_read(host, port, query, **transport_args)
+                reply = panel_status_read(host, port, query, source_id=read_source, **transport_args)
             connection.sendall(encode(2, command, reply, key,
                                      encrypted=encrypted, subcommand=header[6]))
             print("Validated read reply returned; contents not logged", flush=True)
             continue
         if (kind, command) == (4, 0) and passport is not None and payload and payload[0] == 0:
-            login_query = canonical_login(payload, passport) if canonical_login_mode else payload
-            login_source = 2 if canonical_login_mode else start_source
+            login_query = (canonical_login(payload, passport, preserve_source=preserve_client_source)
+                           if canonical_login_mode else payload)
+            login_source = login_query[33] if canonical_login_mode and login_query is not None else start_source
             if (login_budget is None or login_budget[0] < 1 or login_query is None
                     or not login_allowed(login_query, passport, login_source)):
                 print("Panel login blocked: opt-in, single-attempt budget or structure", flush=True)
@@ -548,12 +562,15 @@ def _handle(connection: socket.socket, password: bytes, host: str, port: int,
             login_budget[0] -= 1
             if canonical_login_mode:
                 print("Translating to normal PAI application login; extra metadata discarded", flush=True)
+            if preserve_client_source:
+                print(f"Preserving recognized WinLoad client source: {login_source}", flush=True)
             reply = panel_login(host, port, login_query, passport, login_source, **transport_args)
             connection.sendall(encode(2, command, reply, key,
                                      encrypted=encrypted, subcommand=header[6]))
             if reply[0] != 0x10:
                 raise RuntimeError("Panel authentication did not succeed; server stopped without retry")
             panel_authenticated = True
+            panel_source = login_source
             print("Panel authentication succeeded; writes and bootloader entry remain blocked", flush=True)
             continue
         if allow_start and last_identification is not None and start_allowed(kind, command, payload):
@@ -610,6 +627,7 @@ def _handle(connection: socket.socket, password: bytes, host: str, port: int,
                 if transport is not None:
                     transport.close()
                 panel_authenticated = False
+                panel_source = 2
                 passport = None
                 start_source = None
                 print("IP upload/download disconnected; panel stream released", flush=True)
@@ -662,12 +680,12 @@ def _handle(connection: socket.socket, password: bytes, host: str, port: int,
 def handle(connection, password, host, port, baud_controller=None, allow_start=False,
            login_budget=None, canonical_login_mode=False, status_reads=False,
            inventory_budget=None, persistent_panel=False, record_budget=None,
-           immediate_acks=False, cpu_budget=None):
+           immediate_acks=False, cpu_budget=None, preserve_client_source=False):
     transport = PanelSession(host, port, immediate_acks=immediate_acks) if persistent_panel else None
     try:
         return _handle(connection, password, host, port, baud_controller, allow_start,
                        login_budget, canonical_login_mode, status_reads, inventory_budget, transport,
-                       record_budget, cpu_budget)
+                       record_budget, cpu_budget, preserve_client_source)
     finally:
         # Release raw stream before main() tries authenticated baud restoration.
         if transport is not None:
@@ -702,18 +720,22 @@ def main() -> None:
                         help="Windows-only per-gateway-socket ACK frequency 1; no global settings")
     parser.add_argument("--cpu-identify-once", action="store_true",
                         help="Relay one exact manufacturer CPU identification query unchanged; no translation")
+    parser.add_argument("--preserve-client-source", action="store_true",
+                        help="Preserve recognized genuine WinLoad login source 1-4 and use it for bounded block reads")
     args = parser.parse_args()
     password = args.key_file.read_bytes().strip()
     if not 4 <= len(password) <= 32:
         parser.error("Key file must contain 4-32 bytes")
-    if not 1 <= args.lifetime <= 1800:
-        parser.error("Lifetime must be 1-1800 seconds")
+    if not 1 <= args.lifetime <= 3600:
+        parser.error("Lifetime must be 1-3600 seconds")
     if args.negotiate_baud and args.gateway_key_file is None:
         parser.error("Baud negotiation requires gateway key file for actual setting verification")
     if args.login_once and not args.start_handshake:
         parser.error("Single login requires validated start handshake")
     if args.canonical_login and not args.login_once:
         parser.error("Canonical login requires single-attempt login option")
+    if args.preserve_client_source and not args.canonical_login:
+        parser.error("Client source preservation requires canonical login filtering")
     if args.status_reads and not args.login_once:
         parser.error("Status reads require single-attempt login option")
     if args.inventory_zero_once and not args.login_once:
@@ -747,7 +769,7 @@ def main() -> None:
                            args.start_handshake, login_budget, args.canonical_login,
                            args.status_reads, inventory_budget, persistent_panel=True,
                            record_budget=record_budget, immediate_acks=args.immediate_acks,
-                           cpu_budget=cpu_budget)
+                           cpu_budget=cpu_budget, preserve_client_source=args.preserve_client_source)
                 except (OSError, EOFError, ValueError) as error:
                     # Exceptions may embed packet/key material; never log their text.
                     print(f"Session ended: {type(error).__name__}; exception details not logged", flush=True)

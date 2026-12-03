@@ -24,6 +24,59 @@ class Fragments:
 
 
 class ProxyTests(unittest.TestCase):
+    def test_source_preservation_changes_only_known_source_and_checksum(self):
+        passport_body = bytearray(36)
+        passport_body[4:10] = bytes([65, 7, 1, 12, 0x11, 0x11])
+        passport = simulation.packet(passport_body)
+        for source in (0, 1, 2, 3, 4, 5, 8, 255):
+            body = bytearray(passport_body)
+            body[10:12] = b"\xaa\xaa"
+            body[13:33] = b"\xee" * 20
+            body[33] = source
+            incoming = simulation.packet(body)
+            baseline = proxy.canonical_login(incoming, passport)
+            preserved = proxy.canonical_login(incoming, passport, preserve_source=True)
+            if source not in (1, 2, 3, 4):
+                self.assertIsNone(preserved)
+                continue
+            self.assertEqual(preserved[:33], baseline[:33])
+            self.assertEqual(preserved[34:36], baseline[34:36])
+            self.assertEqual(preserved[33], source)
+            self.assertEqual(preserved[10:12], incoming[10:12])
+            self.assertTrue(proxy.login_allowed(preserved, passport, source))
+            self.assertEqual(sum(preserved[:-1]) % 256, preserved[-1])
+
+    def test_source_preservation_uses_authenticated_source_for_single_block_read(self):
+        body = bytearray(36)
+        body[4:10] = bytes([65, 7, 1, 12, 0x11, 0x11])
+        passport = simulation.packet(body)
+        body[10:12] = b"\xaa\xaa"
+        body[33] = 4
+        incoming = simulation.packet(body)
+        start = simulation.packet(b"\x5f\x20" + bytes(34))
+        block = simulation.packet(b"\x50" + bytes(35))
+        login_budget, read_budget = [1], [1]
+        def after(client, key):
+            for item in (proxy.IDENTIFY, start, incoming, block):
+                client.sendall(proxy.encode(4, 0, item, key))
+                proxy.read_message(client, key)
+            client.sendall(proxy.encode(4, 0, block, key))
+            self.assertEqual(client.recv(1), b"")
+        with patch.object(proxy, "panel_start", return_value=passport):
+            with patch.object(proxy, "panel_login", return_value=b"\x10" + bytes(36)) as login:
+                with patch.object(proxy, "panel_status_read", return_value=b"opaque fixture") as read:
+                    self.session(proxy.encode(3, 0xf0, b"demo", b"demo"), after,
+                                 allow_start=True, login_budget=login_budget,
+                                 canonical_login_mode=True, inventory_budget=read_budget,
+                                 preserve_client_source=True)
+        self.assertEqual(login.call_args.args[2][33], 4)
+        self.assertEqual(login.call_args.args[4], 4)
+        self.assertEqual(read.call_args.args[2][33], 4)
+        self.assertEqual(read.call_args.kwargs["source_id"], 4)
+        login.assert_called_once()
+        read.assert_called_once()
+        self.assertEqual((login_budget, read_budget), ([0], [0]))
+
     def test_unverified_ip_disconnect_reply_remains_blocked(self):
         key = b"AB" * 8
         def header(command, encrypted=True):
@@ -511,7 +564,8 @@ class ProxyTests(unittest.TestCase):
 
     def session(self, first, after=None, controller=None, allow_start=False, login_budget=None,
                 canonical_login_mode=False, status_reads=False, inventory_budget=None,
-                record_budget=None, cpu_budget=None, permitted_identifications=None):
+                record_budget=None, cpu_budget=None, permitted_identifications=None,
+                preserve_client_source=False):
         client, server = socket.socketpair()
         client.settimeout(2)
         errors = []
@@ -520,7 +574,8 @@ class ProxyTests(unittest.TestCase):
                 with server:
                     proxy.handle(server, b"demo", "unused.invalid", 10001, controller, allow_start,
                                  login_budget, canonical_login_mode, status_reads, inventory_budget,
-                                 record_budget=record_budget, cpu_budget=cpu_budget)
+                                 record_budget=record_budget, cpu_budget=cpu_budget,
+                                 preserve_client_source=preserve_client_source)
             except Exception as error:
                 errors.append(type(error).__name__)
         worker = threading.Thread(target=run)
@@ -838,7 +893,7 @@ class ProxyTests(unittest.TestCase):
                                  allow_start=True, login_budget=[1], canonical_login_mode=True,
                                  status_reads=True)
                     reader.assert_called_once_with("unused.invalid", 10001,
-                                                   proxy.canonical_status_read(bytes(status_request)))
+                                                   proxy.canonical_status_read(bytes(status_request)), source_id=2)
                 panel.assert_called_once_with("unused.invalid", 10001, query, passport, 2)
 
     def test_status_reads_reject_eeprom_writes_and_bad_checksums(self):
@@ -904,7 +959,7 @@ class ProxyTests(unittest.TestCase):
                         self.assertEqual(reader.call_count, int(permitted))
                         if permitted:
                             reader.assert_called_once_with("unused.invalid", 10001, query,
-                                                           allow_inventory_zero=True)
+                                                   allow_inventory_zero=True, source_id=2)
                             self.assertEqual(budget, [0])
 
 

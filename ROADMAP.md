@@ -150,8 +150,10 @@ This is a custom BLE client gateway, not an ESPHome Bluetooth proxy.
       led to EC 82.
 - [x] Live batch attempt 2: real CPU reply shows RF3.21.001 versus Main7.01.012;
       actual login/reads completed, EC 82 remains. Listener stopped, one attempt left.
-- [ ] Establish full local-response framing/sequence contract before another FF
-      experiment or live attempt; two approved live attempts remain.
+- [x] Prepare source-preserving normal login/read experiment from manufacturer
+      builder and PAI enum evidence, with 49 passing host tests.
+- [ ] Run final batch attempt with recognized InField source retained; one live
+      attempt remains. No FF acknowledgement or wider record relay enabled.
 - [ ] Establish active product handler and accepted reply contract before
       proposing another live login; EC 82 remains unresolved.
 - [ ] Establish record-response/product-error semantics offline; full InField

@@ -6,6 +6,11 @@ Versions follow [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- Prepared opt-in preservation of InField's recognized WinLoad source 1-4 in
+  normal filtered login and bounded block reads. Password bytes remain unchanged;
+  unknown metadata stays discarded, read targets/budgets unchanged. Forty-nine
+  host tests pass. Final approved live experiment and EC-82 outcome pending.
+
 - Bounded live attempt 2 verified distinct CPU identification: InField now shows
   Main 7.01.012 / RF 3.21.001 and bootloader 2.06.002. Real login and reads
   completed, but EC 82 persists; record77ms / received37 / buffered0. Listener
