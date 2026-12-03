@@ -135,6 +135,10 @@ This is a custom BLE client gateway, not an ESPHome Bluetooth proxy.
       Allowance consumed, listener stopped and gateway idle at 9600 verified.
 - [x] Document fixed/variable record paths and response-handler evidence in
       [offline analysis](docs/infield-record-analysis.md); no wire-volume expansion.
+- [x] Owner authorized bounded development/live batches; defined first batch
+      maximum three manual attempts with exact read limits and stop conditions.
+- [x] Add payload-free timing/already-buffered-count diagnostic; 43 host tests pass.
+- [ ] Run the first bounded diagnostic attempt with an otherwise idle PC.
 - [ ] Establish active product handler and accepted reply contract before
       proposing another live login; EC 82 remains unresolved.
 - [ ] Establish record-response/product-error semantics offline; full InField

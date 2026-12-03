@@ -356,6 +356,16 @@ def record_reply_metadata(reply):
             "count_field": int.from_bytes(reply[8:10], "big")}
 
 
+def record_transport_metadata(transport, elapsed_ms):
+    """Counts from bytes already received; never drain or expose buffered data."""
+    result = {"exchange_ms": elapsed_ms, "received_bytes": None,
+              "buffered_bytes": None}
+    if isinstance(transport, PanelSession):
+        result["received_bytes"] = transport.observation["received_bytes"]
+        result["buffered_bytes"] = len(transport.pending)
+    return result
+
+
 def panel_record_upload(host, port, payload, *, transport=None):
     if canonical_record_upload(payload) != payload:
         raise ValueError("Blocked non-canonical record request")
@@ -457,6 +467,7 @@ def _handle(connection: socket.socket, password: bytes, host: str, port: int,
     start_source = None
     panel_authenticated = False
     reads = 0
+    record_returned_at = None
     deadline = time.monotonic() + 900
     for _ in range(256):
         if time.monotonic() >= deadline:
@@ -465,6 +476,8 @@ def _handle(connection: socket.socket, password: bytes, host: str, port: int,
         kind, command = header[3], header[5]
         encrypted = bool(header[4] & 1)
         print(f"IP request type={kind} command=0x{command:02x} bytes={len(payload)}", flush=True)
+        if record_returned_at is not None:
+            print(f"Client request after record reply: {int((time.monotonic() - record_returned_at) * 1000)} ms", flush=True)
         if not authenticated:
             if kind != 3 or command != 0xf0 or not hmac.compare_digest(payload, password):
                 print("Authentication rejected; no panel connection", flush=True)
@@ -485,11 +498,16 @@ def _handle(connection: socket.socket, password: bytes, host: str, port: int,
                     and record_budget is not None and record_budget[0] > 0):
                 record_budget[0] -= 1  # Before I/O; one query / one reply, no retries.
                 print("Attempting approved type-8 record read once", flush=True)
+                exchange_started = time.monotonic()
                 reply = panel_record_upload(host, port, query, **transport_args)
                 metadata = record_reply_metadata(reply)
+                summary = record_transport_metadata(
+                    transport, int((time.monotonic() - exchange_started) * 1000))
                 connection.sendall(encode(2, command, reply, key,
                                          encrypted=True, subcommand=header[6]))
+                record_returned_at = time.monotonic()
                 print(f"Record reply control metadata: {metadata}", flush=True)
+                print(f"Record transport counts: {summary}", flush=True)
                 print("One structurally validated record reply returned; semantic success unconfirmed", flush=True)
                 continue
         if (kind, command) == (4, 0) and payload and payload[0] == 0x50:

@@ -70,3 +70,28 @@ would require a separate concrete scope and owner approval.
 
 The current offline result is a narrower diagnosis and verified distinctions,
 not a completed EC-82 fix or evidence that Ethernet integration is impossible.
+
+
+## Approved bounded batch and first diagnostic purpose
+
+The owner subsequently authorized development plus bounded live-test batches.
+Batch 1 is explicitly capped at three manual login/read attempts. Each retains
+the previous exact block-0000/type-8 request and one matching 37-byte record
+reply limit. No automatic authentication retries, other record targets, writes,
+resets, alarm outputs or firmware operations are enabled. Stop on authentication
+rejection/lockout, ownership conflict or failed UART restoration. Unexpected
+operations stop their session; an unchanged outcome without a new diagnostic
+purpose does not justify spending the remaining attempts. Reservation and
+consumption are tracked in an ignored private ledger, separate from old spent
+one-trial allowances.
+
+The first candidate measures the record exchange duration, already-received
+byte count, already-buffered byte count and time to subsequent client requests.
+It does not drain the panel socket, decode or expose buffered contents, relay
+additional records, or alter the reply. It can show a coalesced tail already in
+the process buffer, but a zero buffered count cannot rule out bytes still in
+the OS, Ethernet shield, UART, or bytes arriving later. A delay before F4 can
+be consistent with waiting, but does not identify an active InField handler or
+prove a timeout cause. No timing comparison is valid unless the PC is otherwise
+idle. Diagnostic host tests verify no socket calls, no buffer mutation and no
+private fixture contents in the counts summary.

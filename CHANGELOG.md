@@ -6,6 +6,11 @@ Versions follow [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- Owner-authorized bounded batch capped at three manual live login/two-read
+  attempts, with stop conditions and unchanged privacy/read limits. Added record
+  exchange timing and counts of already received/buffered bytes without draining
+  or exposing data. Forty-three host tests pass; first batch trial pending.
+
 - Offline record-path assessment distinguishes fixed and variable serializers,
   checksum checks and application response handlers without assuming an active
   call stack. No EC-82 fix or expanded read/relay is claimed; no live test ran.

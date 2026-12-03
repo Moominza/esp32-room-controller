@@ -24,6 +24,24 @@ class Fragments:
 
 
 class ProxyTests(unittest.TestCase):
+    def test_record_transport_summary_counts_existing_buffer_without_io(self):
+        transport = proxy.PanelSession("unused.invalid", 0)
+        private = b"PRIVATE BUFFER CONTENT"
+        transport.pending.extend(private)
+        transport.observation = {"received_bytes": 37 + len(private)}
+        transport.connection = Mock()
+        summary = proxy.record_transport_metadata(transport, 12)
+        self.assertEqual(summary, {"exchange_ms": 12,
+                                  "received_bytes": 37 + len(private),
+                                  "buffered_bytes": len(private)})
+        transport.connection.assert_not_called()
+        self.assertEqual(transport.connection.mock_calls, [])
+        self.assertEqual(transport.pending, private)
+        self.assertNotIn("PRIVATE", repr(summary))
+        self.assertEqual(proxy.record_transport_metadata(None, 0),
+                         {"exchange_ms": 0, "received_bytes": None,
+                          "buffered_bytes": None})
+
     def test_record_metadata_excludes_opaque_contents_and_checks_integrity(self):
         body = bytearray(36)
         body[:10] = bytes.fromhex("c200250300080001001a")
