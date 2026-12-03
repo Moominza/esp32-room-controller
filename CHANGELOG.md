@@ -6,6 +6,11 @@ Versions follow [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- Corrected-F4 live trial authenticated and returned both real replies, including
+  type-8 status 2 / number 0 / count 0; owner still reported EC 82. Consumed the
+  single allowance, stopped the listener and verified gateway idle at 9600.
+  Record semantics and full InField compatibility remain unresolved.
+
 - Actual InField reached both synthetic record variants; status 0 and 2 with
   identical empty bodies both produced EC 82. Stopped the simulator and recorded
   the comparison's limits. Corrected F4 acknowledgement still awaits a newly

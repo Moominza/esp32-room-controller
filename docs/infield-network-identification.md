@@ -916,3 +916,32 @@ No new live login/read was run or authorized by this comparison. A read-only
 management check confirmed original gateway 0.4.0, UART 9600, raw client 0, zero
 write errors and unchanged raw connection counter 439. No gateway reflash,
 firmware operation, panel reset, output or configuration change is needed.
+
+
+### Corrected-F4 live trial: real login/read replies, EC 82 remains
+
+The owner explicitly approved one further normal login and the same bounded
+block-0000/type-8 reads with opaque encrypted local delivery and no payload
+logging, writes, resets or firmware transfer. The actual gateway was verified
+idle at 9600 before launch. InField completed discovery/fallback and started
+a new IP session, authenticated to the real panel, received the block-0000
+reply and one structurally/checksum-valid real record reply: status nibble 2,
+type 8, number 0, count field 0. InField then sent F4 (acknowledged 01, backend
+released) and FF (blocked locally), and the owner reported EC 82. EC 74 was
+not reported in this corrected live run.
+
+This confirms the product failure is not confined to the simulator's fictional
+zero data. It also establishes successful authentication and bidirectional
+serial communication through the existing gateway; it does not establish a
+complete catalogue or interpret status 2/count 0. Only one matching record
+frame was relayed, as authorized. No next record query was observed. FF's role
+in the final UI failure is not resolved by packet order alone. The local F4
+correction remains valid, but it is not a complete InField compatibility fix.
+
+The one-trial allowance is consumed and the listener stopped. Management
+confirmed original 0.4.0 gateway, UART 9600, raw client 0, zero reported write
+errors and connection counter 449. No panel reset, setting, firmware command
+or alarm output was sent; PAI was not restarted by the agent. Further work
+should establish record-response and product-error semantics offline before
+requesting any more live reads. Repeated password/baud changes or a gateway
+reflash are not justified by this result.
