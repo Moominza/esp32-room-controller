@@ -143,8 +143,12 @@ This is a custom BLE client gateway, not an ESPHome Bluetooth proxy.
 - [x] Test the experimental FF acknowledgement in software-only InField: fictional
       login/read reached, but owner reported EC 74; withdrew acknowledgement.
       F4 fix retained, FF blocked, 44 host tests pass.
+- [x] Identify separate manufacturer CPUIdentifyMessage builder; remove wrong
+      panel-query substitution and add opt-in one-use unchanged CPU query.
+      Distinct simulator versions and 47 host tests pass.
+- [ ] Validate CPU-identification distinction with actual software-only InField.
 - [ ] Establish full local-response framing/sequence contract before another FF
-      experiment or batch attempt 2; two approved live attempts remain.
+      experiment or live attempt; two approved live attempts remain.
 - [ ] Establish active product handler and accepted reply contract before
       proposing another live login; EC 82 remains unresolved.
 - [ ] Establish record-response/product-error semantics offline; full InField

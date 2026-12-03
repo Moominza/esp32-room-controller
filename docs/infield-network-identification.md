@@ -4,6 +4,13 @@ Date: 2026-12-02. Identification only; NOT an upgrade implementation.
 
 ## Current checkpoint: device row observed; InField crash unresolved
 
+Latest offline correction (2026-12-03): manufacturer CPUIdentifyMessage is the
+distinct exact `72 01` request. Its old translation to `72 00` was removed.
+CPU forwarding now requires a single-use opt-in; software-only application
+validation remains pending. See [record analysis](infield-record-analysis.md).
+FF acknowledgement remains withdrawn; F4 fix retained.
+
+
 The owner's subsequent screenshot shows an MG5050 row with Main/RF 7.01.012
 and bootloader 2.06.002, followed by an InField.exe access violation at 0073AFE5
 writing address 00000068. This establishes UI device recognition, not completed

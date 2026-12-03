@@ -188,3 +188,43 @@ backend exchange or budget replenishment occurs. The simulator was stopped.
 All 44 host tests pass. Neither of the remaining two live batch attempts was
 used. No new live login is ready until a distinct supported diagnostic or
 complete response-contract correction is established offline.
+
+
+## Distinct CPU-identification request: substitution removed
+
+Further manufacturer-code inspection identified the previously translated
+`72 01` query as a different request class, not an interchangeable panel query.
+DLL class reference 005B2CD0 is TNXPID0004_CPUIdentifyMessage. Request dispatch
+at 0061EA88..0061EAA2 tests that class and invokes virtual slot C8. The
+WinLoad37 class slot at 00624BDC points to builder 00621074, which clears a
+37-byte buffer, writes 72 at byte 0 and 01 at byte 1, then finalizes it.
+Ordinary panel builder 00620E78 instead writes byte 1 as 00. The response
+processing paths also populate distinct descriptor fields (panel parser
+00621140 versus the alternate identification parser at 00621A9C). This does
+not independently prove which physical CPU is addressed or establish RF
+version semantics, but it disproves treating the requests as synonymous.
+
+The proxy had changed the genuine InField CPU request into panel identification
+and returned the panel reply. That substitution is removed. Default behavior
+now blocks CPU identification rather than fabricating its equivalence. The
+explicit --cpu-identify-once option permits one encrypted, exact observed
+37-byte CPU request per proxy process, forwarded unchanged only when InField
+actually sends it. The budget is consumed before I/O; a missing response
+ends the session without retry or substitution. No other changed bytes, IP
+command forms, CPU selectors, writes or new record addresses qualify. The
+CPU reply does not overwrite cached panel identification used to gate startup.
+Existing reply checksum/header limits remain strict; actual CPU reply
+compatibility with those limits is not yet validated on hardware.
+
+The isolated simulator accepts this exact request and returns a deliberately
+different fictional CPU version 1.2.3 (panel remains 7.1.12). This permits a
+software-only check that the request/response paths remain distinct. It is not
+a claim that these versions match the owner's RF CPU or panel. All 47 host
+tests pass, including opt-in/encryption, unchanged forwarding, spent-budget
+repeat rejection, no main-identity substitution, and missing-reply stop.
+
+This is a supported request-meaning correction at the proxy, not an observed
+EC-82 fix. Validate the application behavior with the simulator before any
+new live attempt. Two prior batch attempts remain unused. A future live
+cycle must explicitly state the one CPU-identification query in its bounds;
+the previous block-0000/type-8 limits do not silently expand.

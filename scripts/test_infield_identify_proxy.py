@@ -511,7 +511,7 @@ class ProxyTests(unittest.TestCase):
 
     def session(self, first, after=None, controller=None, allow_start=False, login_budget=None,
                 canonical_login_mode=False, status_reads=False, inventory_budget=None,
-                record_budget=None):
+                record_budget=None, cpu_budget=None, permitted_identifications=None):
         client, server = socket.socketpair()
         client.settimeout(2)
         errors = []
@@ -520,7 +520,7 @@ class ProxyTests(unittest.TestCase):
                 with server:
                     proxy.handle(server, b"demo", "unused.invalid", 10001, controller, allow_start,
                                  login_budget, canonical_login_mode, status_reads, inventory_budget,
-                                 record_budget=record_budget)
+                                 record_budget=record_budget, cpu_budget=cpu_budget)
             except Exception as error:
                 errors.append(type(error).__name__)
         worker = threading.Thread(target=run)
@@ -542,7 +542,7 @@ class ProxyTests(unittest.TestCase):
             self.assertFalse(worker.is_alive())
             self.assertEqual(errors, [])
             for call in panel.call_args_list:
-                self.assertEqual(call.args[2], proxy.IDENTIFY)
+                self.assertIn(call.args[2], permitted_identifications or (proxy.IDENTIFY,))
             return panel.call_count
 
     def test_wrong_password_never_opens_panel(self):
@@ -627,7 +627,8 @@ class ProxyTests(unittest.TestCase):
         controller.select.assert_called_once_with(4)
 
     def test_noncanonical_identification_never_forwards_reserved_bytes(self):
-        self.assertEqual(proxy.canonical_identification(4, 0, proxy.IDENTIFY_VARIANT_ONE), proxy.IDENTIFY)
+        self.assertEqual(proxy.canonical_identification(4, 0, proxy.IDENTIFY_VARIANT_ONE), proxy.IDENTIFY_VARIANT_ONE)
+        self.assertIsNone(proxy.canonical_identification(3, 0xf5, proxy.IDENTIFY_VARIANT_ONE))
         candidate = bytearray(proxy.IDENTIFY)
         candidate[8:12] = b"test"
         candidate[35] = 1
@@ -639,14 +640,55 @@ class ProxyTests(unittest.TestCase):
             self.assertIsNone(proxy.canonical_identification(4, 0, bytes(candidate)))
         self.assertIsNone(proxy.canonical_identification(4, 0, bytes(37)))
 
-    def test_variant_translation_sends_only_canonical_query_and_stops_repeat(self):
+    def test_cpu_query_is_forwarded_unchanged_once_and_never_translated(self):
         def after(client, key):
             client.sendall(proxy.encode(4, 0, proxy.IDENTIFY_VARIANT_ONE, key))
             header, reply = proxy.read_message(client, key)
             self.assertEqual((header[3], header[5], reply), (2, 0, b"test reply"))
             client.sendall(proxy.encode(4, 0, proxy.IDENTIFY_VARIANT_ONE, key))
             self.assertEqual(client.recv(1), b"")
-        self.assertEqual(self.session(proxy.encode(3, 0xf0, b"demo", b"demo"), after), 1)
+        budget = [1]
+        self.assertEqual(self.session(proxy.encode(3, 0xf0, b"demo", b"demo"), after,
+                                      cpu_budget=budget,
+                                      permitted_identifications=(proxy.IDENTIFY_VARIANT_ONE,)), 1)
+        self.assertEqual(budget, [0])
+
+    def test_cpu_query_requires_opt_in_and_encryption(self):
+        for budget, encrypted in ((None, True), ([0], True), ([1], False)):
+            def after(client, key):
+                client.sendall(proxy.encode(4, 0, proxy.IDENTIFY_VARIANT_ONE, key,
+                                             encrypted=encrypted))
+                self.assertEqual(client.recv(1), b"")
+            self.assertEqual(self.session(proxy.encode(3, 0xf0, b"demo", b"demo"), after,
+                                          cpu_budget=budget), 0)
+
+    def test_cpu_reply_cannot_substitute_for_main_identification(self):
+        def after(client, key):
+            client.sendall(proxy.encode(4, 0, proxy.IDENTIFY_VARIANT_ONE, key))
+            proxy.read_message(client, key)
+            start = simulation.packet(b"\x5f\x20" + bytes(34))
+            client.sendall(proxy.encode(4, 0, start, key))
+            self.assertEqual(client.recv(1), b"")
+        with patch.object(proxy, "panel_start") as start:
+            self.session(proxy.encode(3, 0xf0, b"demo", b"demo"), after,
+                         allow_start=True, cpu_budget=[1],
+                         permitted_identifications=(proxy.IDENTIFY_VARIANT_ONE,))
+            start.assert_not_called()
+
+    def test_lost_cpu_reply_consumes_budget_and_stops_without_fallback(self):
+        auth = bytearray(16)
+        auth[3:6] = bytes([3, 1, 0xf0])
+        query_header = bytearray(16)
+        query_header[3:6] = bytes([4, 1, 0])
+        budget = [1]
+        with patch.object(proxy, "read_message", side_effect=[
+                (auth, b"demo"), (query_header, proxy.IDENTIFY_VARIANT_ONE)]) as reader:
+            with patch.object(proxy, "panel_identification", side_effect=TimeoutError) as panel:
+                proxy._handle(Mock(), b"demo", "unused.invalid", 0, cpu_budget=budget)
+        self.assertEqual(reader.call_count, 2)
+        self.assertEqual(panel.call_args.args[2], proxy.IDENTIFY_VARIANT_ONE)
+        panel.assert_called_once()
+        self.assertEqual(budget, [0])
 
     def test_start_query_requires_exact_structure_and_opt_in(self):
         start = b"\x5f\x20" + bytes(31) + b"\x02\x00\x00\x81"

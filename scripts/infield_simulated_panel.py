@@ -41,6 +41,13 @@ class SimulatedBaud:
         return True
 
 
+def cpu_fixture():
+    identification, _, _ = fixtures()
+    response = bytearray(identification[:-1])
+    response[9:12] = bytes([1, 2, 3])  # Deliberately different fictional CPU version.
+    return packet(response)
+
+
 def record_fixture(mode):
     """Synthetic control comparison, never a replay of private panel data."""
     if mode not in ("status0-empty", "status2-empty"):
@@ -60,11 +67,11 @@ def run_session(connection, key, record_mode="blocked"):
         # Reproduce the observed operational panel discovery path: successful
         # transport-rate selection is not proof that the panel answers there.
         # No real UART, management interface or network timeout is involved.
-        if query != protocol.IDENTIFY:
+        if query not in (protocol.IDENTIFY, protocol.IDENTIFY_VARIANT_ONE):
             raise ValueError("Simulation rejected non-canonical identification")
         if baud.selector != 0:
             raise TimeoutError("Synthetic silence outside observed 9600 rate")
-        return identification
+        return cpu_fixture() if query == protocol.IDENTIFY_VARIANT_ONE else identification
     def read_reply(host, port, query, **kwargs):
         if protocol.canonical_status_read(query, allow_inventory_zero=True) != query:
             raise ValueError("Simulation rejected non-read")
@@ -90,7 +97,8 @@ def run_session(connection, key, record_mode="blocked"):
             protocol.handle(connection, key, "SIMULATION.invalid", 0, baud,
                             allow_start=True, login_budget=[1], canonical_login_mode=True,
                             status_reads=True, inventory_budget=[1],
-                            record_budget=[1] if record_mode != "blocked" else None)
+                            record_budget=[1] if record_mode != "blocked" else None,
+                            cpu_budget=[1])
     finally:
         for line in output.getvalue().splitlines():
             print("SIMULATION: " + line, flush=True)

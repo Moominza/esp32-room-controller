@@ -84,12 +84,10 @@ def identification_allowed(kind: int, command: int, payload: bytes) -> bool:
 def canonical_identification(kind: int, command: int, payload: bytes):
     if identification_allowed(kind, command, payload):
         return IDENTIFY
-    # Observed InField variant: only byte 1 differs (value 1), plus checksum.
-    # Its full semantics remain unknown. This experimental translation sends
-    # ONLY the established read-only query, never the unknown variant itself.
-    # It cannot implement any requested mode change or fabricate its outcome.
-    if (kind, command) in ((3, 0xf5), (4, 0)) and payload == IDENTIFY_VARIANT_ONE:
-        return IDENTIFY
+    # DLL CPUIdentifyMessage dispatch at 0x61EA88 -> VMT+C8 ->
+    # 0x621074 builds this distinct query. Never substitute panel identity.
+    if (kind, command) == (4, 0) and payload == IDENTIFY_VARIANT_ONE:
+        return IDENTIFY_VARIANT_ONE
     return None
 
 
@@ -203,7 +201,7 @@ def exchange_panel(host, port, payload, expected, timeout, transport=None):
 
 
 def panel_identification(host: str, port: int, payload: bytes, *, transport=None) -> bytes:
-    if payload != IDENTIFY:
+    if payload not in (IDENTIFY, IDENTIFY_VARIANT_ONE):
         raise ValueError("Blocked non-identification request")
     reply = exchange_panel(host, port, payload,
                            lambda p: p[0] >> 4 == 7 and p[1] == 0xff, 1, transport)
@@ -454,14 +452,13 @@ class GatewayBaud:
 def _handle(connection: socket.socket, password: bytes, host: str, port: int,
            baud_controller=None, allow_start: bool = False, login_budget=None,
            canonical_login_mode: bool = False, status_reads: bool = False,
-           inventory_budget=None, transport=None, record_budget=None) -> None:
+           inventory_budget=None, transport=None, record_budget=None, cpu_budget=None) -> None:
     transport_args = {"transport": transport} if transport is not None else {}
     key = password
     authenticated = False
     identifications = 0
     last_identification = None
     unsupported_rate_requests = 0
-    translated_variant_requests = 0
     starts = 0
     passport = None
     start_source = None
@@ -572,11 +569,12 @@ def _handle(connection: socket.socket, password: bytes, host: str, port: int,
             print("MG5050 start handshake reply received", flush=True)
             continue
         if identification is not None:
-            if payload != IDENTIFY:
-                translated_variant_requests += 1
-                if translated_variant_requests > 1:
-                    print("Variant did not progress with read-only response; stopping", flush=True)
+            cpu_identification = identification == IDENTIFY_VARIANT_ONE
+            if cpu_identification:
+                if not encrypted or cpu_budget is None or cpu_budget[0] <= 0:
+                    print("CPU identification blocked: encrypted one-use opt-in required", flush=True)
                     return
+                cpu_budget[0] -= 1  # Before I/O; no retry after a lost reply.
             if identifications >= 32:
                 print("Identification limit reached", flush=True)
                 return
@@ -585,12 +583,14 @@ def _handle(connection: socket.socket, password: bytes, host: str, port: int,
                 identify_args = transport_args if transport is not None and transport.connection is not None else {}
                 reply = panel_identification(host, port, identification, **identify_args)
             except (TimeoutError, EOFError):
+                if cpu_identification:
+                    print("CPU identification did not reply; stopping without substitution or retry", flush=True)
+                    return
                 print("No identification response at current UART rate; no synthetic response sent", flush=True)
                 continue
-            last_identification = reply
-            if payload != identification:
-                print("Experimental variant translation: only canonical read-only query forwarded", flush=True)
-            print("Panel identification received: 37 bytes, checksum valid", flush=True)
+            if not cpu_identification:
+                last_identification = reply
+            print(f"{'CPU' if cpu_identification else 'Panel'} identification received: 37 bytes, checksum valid", flush=True)
             connection.sendall(encode(1 if kind == 3 else 2, command, reply, key,
                                      encrypted=encrypted, subcommand=header[6]))
             continue
@@ -662,12 +662,12 @@ def _handle(connection: socket.socket, password: bytes, host: str, port: int,
 def handle(connection, password, host, port, baud_controller=None, allow_start=False,
            login_budget=None, canonical_login_mode=False, status_reads=False,
            inventory_budget=None, persistent_panel=False, record_budget=None,
-           immediate_acks=False):
+           immediate_acks=False, cpu_budget=None):
     transport = PanelSession(host, port, immediate_acks=immediate_acks) if persistent_panel else None
     try:
         return _handle(connection, password, host, port, baud_controller, allow_start,
                        login_budget, canonical_login_mode, status_reads, inventory_budget, transport,
-                       record_budget)
+                       record_budget, cpu_budget)
     finally:
         # Release raw stream before main() tries authenticated baud restoration.
         if transport is not None:
@@ -700,6 +700,8 @@ def main() -> None:
                         help="Owner-approved probe: one record upload (type 8, start 0, count 248), one reply")
     parser.add_argument("--immediate-acks", action="store_true",
                         help="Windows-only per-gateway-socket ACK frequency 1; no global settings")
+    parser.add_argument("--cpu-identify-once", action="store_true",
+                        help="Relay one exact manufacturer CPU identification query unchanged; no translation")
     args = parser.parse_args()
     password = args.key_file.read_bytes().strip()
     if not 4 <= len(password) <= 32:
@@ -722,6 +724,7 @@ def main() -> None:
     login_budget = [1] if args.login_once else None
     inventory_budget = [1] if args.inventory_zero_once else None
     record_budget = [1] if args.record_eight_once else None
+    cpu_budget = [1] if args.cpu_identify_once else None
     with socket.socket() as server:
         server.bind((args.bind, args.port))
         server.listen(1)
@@ -743,7 +746,8 @@ def main() -> None:
                     handle(connection, password, args.gateway, args.gateway_port, controller,
                            args.start_handshake, login_budget, args.canonical_login,
                            args.status_reads, inventory_budget, persistent_panel=True,
-                           record_budget=record_budget, immediate_acks=args.immediate_acks)
+                           record_budget=record_budget, immediate_acks=args.immediate_acks,
+                           cpu_budget=cpu_budget)
                 except (OSError, EOFError, ValueError) as error:
                     # Exceptions may embed packet/key material; never log their text.
                     print(f"Session ended: {type(error).__name__}; exception details not logged", flush=True)

@@ -6,6 +6,12 @@ Versions follow [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- Manufacturer CPUIdentifyMessage evidence disproves substituting panel `72 00`
+  for InField's `72 01` query. Removed translation; added encrypted single-use
+  unchanged forwarding opt-in with no retry/substitution on missing response.
+  Simulator uses distinct fictional CPU/panel versions; 47 host tests pass.
+  Actual application/hardware validation and EC-82 resolution remain pending.
+
 - Withdrew the experimental FF acknowledgement after actual simulator login/read
   progressed but the owner reported EC 74. The low-level result parser alone
   did not establish full response compatibility. FF remains blocked; F4 fix
