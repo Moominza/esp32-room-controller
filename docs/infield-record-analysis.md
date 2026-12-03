@@ -2,6 +2,11 @@
 
 Date: 2026-12-03. No live panel operation was performed for this analysis.
 
+Current status: the experimental FF acknowledgement was withdrawn after actual
+InField reported EC 74 in its simulator test. FF is again blocked locally. The
+working F4 acknowledgement and immediate backend release are retained. EC 82
+remains unresolved; two live batch attempts remain unspent.
+
 ## Established observations
 
 The corrected local F4 acknowledgement (01) progressed actual InField beyond
@@ -156,3 +161,30 @@ completion correction, but EC-82 causation remains unverified. Test it first
 with the isolated status2-empty simulator, preserving the remaining two live
 batch attempts. The previous packet order cannot establish whether FF follows
 an existing product error or introduces a separate teardown error.
+
+
+## FF acknowledgement application result: withdrawn, not an EC-82 fix
+
+The owner reported EC 74 with the FF-completion simulator. Logs show discovery
+and its FF acknowledgement, then a second session reaching fictional login,
+block-0000 and the synthetic record reply. F4 followed the record reply by
+186 ms and FF by 297 ms; both FF requests were acknowledged. Thus this was
+not an authentication rejection and did not use the real alarm. The association
+with the changed FF wire response warrants withdrawing that response, but
+packet order alone does not locate the precise application check or establish
+that the underlying product-read problem disappeared.
+
+The manufacturer's low-level FF result parser accepting 00/01 was insufficient
+to prove that our complete response frame, callback routing and close timing
+were compatible. The earlier description of this as a verified completion
+correction overstated the evidence: only the isolated parser rule was verified.
+No further FF result variant or frame flag is guessed.
+
+The local FF acknowledgement code was removed. FF again follows the existing
+blocked-command closure path; F4 still returns the application-validated 01
+and releases the backend immediately. A host regression now checks that FF
+produces no acknowledgement even with the current key after F4, and that no
+backend exchange or budget replenishment occurs. The simulator was stopped.
+All 44 host tests pass. Neither of the remaining two live batch attempts was
+used. No new live login is ready until a distinct supported diagnostic or
+complete response-contract correction is established offline.

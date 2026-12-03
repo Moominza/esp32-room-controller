@@ -6,6 +6,11 @@ Versions follow [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- Withdrew the experimental FF acknowledgement after actual simulator login/read
+  progressed but the owner reported EC 74. The low-level result parser alone
+  did not establish full response compatibility. FF remains blocked; F4 fix
+  retained. Forty-four host tests pass; both remaining live attempts preserved.
+
 - Source-backed local FF disconnect completion: after F4, accept only an encrypted
   request matching the current 16-byte session key, acknowledge encrypted 00 and
   close locally. No panel command or budget reset. Forty-four host tests pass;

@@ -24,7 +24,7 @@ class Fragments:
 
 
 class ProxyTests(unittest.TestCase):
-    def test_ip_disconnect_acknowledges_only_encrypted_matching_released_session(self):
+    def test_unverified_ip_disconnect_reply_remains_blocked(self):
         key = b"AB" * 8
         def header(command, encrypted=True):
             result = bytearray(16)
@@ -49,15 +49,9 @@ class ProxyTests(unittest.TestCase):
                         proxy._handle(connection, b"demo", "unused.invalid", 0,
                                       transport=transport, login_budget=budgets,
                                       inventory_budget=budgets, record_budget=budgets)
-            allowed = released and not reacquired and encrypted and payload == key
-            expected_calls = 1 + int(released) + int(reacquired) + int(allowed)
+            expected_calls = 1 + int(released) + int(reacquired)
             self.assertEqual(connection.sendall.call_count, expected_calls)
-            if allowed:
-                wire = connection.sendall.call_args.args[0]
-                response_header, response = proxy.read_message(Fragments(wire), key)
-                self.assertEqual((response_header[3], response_header[5]), (1, 0xff))
-                self.assertEqual(response_header[4] & 1, 1)
-                self.assertEqual(response, b"\x00")
+            self.assertIn("BLOCKED type=3 command=0xff", output.getvalue())
             self.assertEqual(transport.close.call_count, int(released))
             transport.exchange.assert_not_called()
             self.assertEqual(budgets, [0])

@@ -468,7 +468,6 @@ def _handle(connection: socket.socket, password: bytes, host: str, port: int,
     panel_authenticated = False
     reads = 0
     record_returned_at = None
-    upload_released = False
     deadline = time.monotonic() + 900
     for _ in range(256):
         if time.monotonic() >= deadline:
@@ -492,21 +491,6 @@ def _handle(connection: socket.socket, password: bytes, host: str, port: int,
             authenticated = True
             print("IP authentication succeeded", flush=True)
             continue
-        if (kind, command) == (3, 0xff):
-            # Installed DLL: connect parser 0x644B94 saves the 16-byte
-            # session key; disconnect builder 0x644DB0 sends it. Dispatcher
-            # 0x644168 -> VMT+E0 -> 0x644E00 accepts reply 00 or 01.
-            # This is a local session close, never an alarm-panel command.
-            if (upload_released and encrypted and len(payload) == 16
-                    and hmac.compare_digest(payload, key)):
-                connection.sendall(encode(1, command, b"\x00", key,
-                                         encrypted=True, subcommand=header[6], flags=0x38))
-                print("IP session disconnect acknowledged; closing frontend", flush=True)
-            else:
-                print(f"IP disconnect rejected: released={upload_released}; "
-                      f"encrypted={encrypted}; bytes={len(payload)}; "
-                      f"session_match={hmac.compare_digest(payload, key)}", flush=True)
-            return
         identification = canonical_identification(kind, command, payload)
         if (kind, command) == (4, 0) and payload and payload[0] == 0xc8:
             query = canonical_record_upload(payload)
@@ -580,7 +564,6 @@ def _handle(connection: socket.socket, password: bytes, host: str, port: int,
                 print("Start handshake repeat blocked; no login retry", flush=True)
                 return
             starts += 1
-            upload_released = False
             print(f"StartCommunication client source ID: {payload[33]}", flush=True)
             reply = panel_start(host, port, payload, **transport_args)
             passport, start_source = reply, payload[33]
@@ -620,8 +603,6 @@ def _handle(connection: socket.socket, password: bytes, host: str, port: int,
         if kind == 3 and command in local:
             connection.sendall(encode(1, command, local[command], key,
                                      encrypted=encrypted, flags=0x38))
-            if command == 0xf3:
-                upload_released = False
             if command == 0xf4:
                 # Upload/download disconnect ends panel access even if the
                 # frontend TCP connection remains open. Never send a panel
@@ -631,7 +612,6 @@ def _handle(connection: socket.socket, password: bytes, host: str, port: int,
                 panel_authenticated = False
                 passport = None
                 start_source = None
-                upload_released = True
                 print("IP upload/download disconnected; panel stream released", flush=True)
             continue
         if kind == 3 and command == 0xfa and len(payload) == 1:
