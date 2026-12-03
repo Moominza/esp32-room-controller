@@ -119,6 +119,8 @@ This is a custom BLE client gateway, not an ESPHome Bluetooth proxy.
       tests pass and every simulator mode denies alarm-backend connections.
 - [x] First simulator attempt stopped before record query; identified and fixed
       inconsistent simulated build bytes (decimal 12 versus hex 12).
+- [x] Correct simulator rate-path mismatch: higher-rate identification silence
+      and response on fallback to 9600, with 42 passing host tests.
 - [ ] Reach the synthetic record path in actual InField before comparing statuses;
       use fictional credentials and verify firmware selection empty.
 - [ ] Establish error-74/status semantics; sustained InField stability and the

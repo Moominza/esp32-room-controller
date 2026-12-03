@@ -787,3 +787,34 @@ passport encoded decimal 12. The identification fixture now uses decimal 12,
 matching the passport. A host regression verifies both fields. Forty-one host
 tests pass. Actual InField acceptance of this corrected fixture remains untested;
 this is not a demonstrated EC-74 fix. No live-panel commands were sent.
+
+
+### 2026-12-03: simulator discovery rate-path mismatch corrected
+
+The corrected-build simulator attempt again received only identification, FA
+selector 3, identification/variant queries and F4; no application login or C8
+request occurred. Thus neither attempted application run tested record status.
+The simulator was stopped.
+
+Independent comparison found a definite discovery-path mismatch: SimulatedBaud
+previously accepted rate selections without tracking the selected rate, while
+its identification stub returned a valid response at every rate. The observed
+real panel stayed silent for identification at selectors 3/4, then answered at
+selector 0. The simulator's early high-rate response could make InField take a
+different discovery path; causation of EC 74 remains unproven.
+
+The simulator now tracks its fictional selected rate and returns synthetic
+silence (a local TimeoutError, not a real network timeout) for identification
+outside selector 0. It answers at selector 0, preserving truthful local rate
+acknowledgements and the existing selector-7-to-4 fallback. This models only the
+observed panel's discovery behavior, not a universal MG5050 baud limitation.
+No hardware management commands or backend connections are introduced. The
+operational adapter is unchanged.
+
+Forty-two host tests pass, including rate selection without a panel response,
+unsupported selection preserving the previous rate, identification after
+fallback to 9600, and rejection of noncanonical queries. Actual InField
+application validation of this correction remains pending. The exact full
+EC-74 message/location was requested because the prior screen observation
+showed Result OK, not the reported error; no manufacturer error meaning has
+been assigned without that evidence.

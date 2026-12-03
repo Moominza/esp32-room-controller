@@ -31,8 +31,14 @@ def fixtures():
 
 
 class SimulatedBaud:
+    def __init__(self):
+        self.selector = 0
+
     def select(self, selector):
-        return selector in range(5)  # Fictional transport; no management call.
+        if selector not in range(5):
+            return False
+        self.selector = selector  # Fictional transport; no management call.
+        return True
 
 
 def record_fixture(mode):
@@ -49,6 +55,16 @@ def run_session(connection, key, record_mode="blocked"):
     if record_mode not in ("blocked", "status0-empty", "status2-empty"):
         raise ValueError("Unknown simulation mode")
     identification, passport, login_reply = fixtures()
+    baud = SimulatedBaud()
+    def identify_reply(host, port, query, **kwargs):
+        # Reproduce the observed operational panel discovery path: successful
+        # transport-rate selection is not proof that the panel answers there.
+        # No real UART, management interface or network timeout is involved.
+        if query != protocol.IDENTIFY:
+            raise ValueError("Simulation rejected non-canonical identification")
+        if baud.selector != 0:
+            raise TimeoutError("Synthetic silence outside observed 9600 rate")
+        return identification
     def read_reply(host, port, query, **kwargs):
         if protocol.canonical_status_read(query, allow_inventory_zero=True) != query:
             raise ValueError("Simulation rejected non-read")
@@ -63,7 +79,7 @@ def run_session(connection, key, record_mode="blocked"):
     try:
         with contextlib.ExitStack() as stack:
             stack.enter_context(contextlib.redirect_stdout(output))
-            stack.enter_context(patch.object(protocol, "panel_identification", return_value=identification))
+            stack.enter_context(patch.object(protocol, "panel_identification", side_effect=identify_reply))
             stack.enter_context(patch.object(protocol, "panel_start", return_value=passport))
             stack.enter_context(patch.object(protocol, "panel_login", return_value=login_reply))
             stack.enter_context(patch.object(protocol, "panel_status_read", side_effect=read_reply))
@@ -71,7 +87,7 @@ def run_session(connection, key, record_mode="blocked"):
             # Defense against a forgotten live path: all backend connects fail.
             stack.enter_context(patch.object(socket, "create_connection",
                                              side_effect=RuntimeError("Simulation forbids backend connections")))
-            protocol.handle(connection, key, "SIMULATION.invalid", 0, SimulatedBaud(),
+            protocol.handle(connection, key, "SIMULATION.invalid", 0, baud,
                             allow_start=True, login_budget=[1], canonical_login_mode=True,
                             status_reads=True, inventory_budget=[1],
                             record_budget=[1] if record_mode != "blocked" else None)

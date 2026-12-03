@@ -286,6 +286,23 @@ class ProxyTests(unittest.TestCase):
                 with self.assertRaisesRegex(RuntimeError, "Simulation forbids"):
                     simulation.run_session(Mock(), b"demo", mode)
 
+    def test_simulated_discovery_requires_observed_fallback_to_9600(self):
+        def inspect(connection, key, host, port, baud, **kwargs):
+            expected, _, _ = simulation.fixtures()
+            self.assertEqual(proxy.panel_identification(host, port, proxy.IDENTIFY), expected)
+            for selector in (3, 4):
+                self.assertTrue(baud.select(selector))
+                with self.assertRaises(TimeoutError):
+                    proxy.panel_identification(host, port, proxy.IDENTIFY)
+            self.assertFalse(baud.select(7))
+            self.assertEqual(baud.selector, 4)
+            self.assertTrue(baud.select(0))
+            self.assertEqual(proxy.panel_identification(host, port, proxy.IDENTIFY), expected)
+            with self.assertRaises(ValueError):
+                proxy.panel_identification(host, port, bytes(37))
+        with patch.object(proxy, "handle", side_effect=inspect):
+            simulation.run_session(Mock(), b"demo")
+
     def test_synthetic_record_comparison_changes_only_status_and_checksum(self):
         clear = simulation.record_fixture("status0-empty")
         alternate = simulation.record_fixture("status2-empty")

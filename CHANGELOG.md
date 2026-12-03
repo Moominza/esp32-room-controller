@@ -6,6 +6,11 @@ Versions follow [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- Corrected a simulator discovery-path mismatch: identification now models the
+  observed panel's silence at higher selected rates and response after fallback
+  to 9600, instead of answering at every rate. Forty-two host tests pass. The
+  operational gateway/adapter is unchanged; EC-74 causation remains unverified.
+
 - First simulator EC-74 report occurred before any record query; the proposed
   status comparison was not reached. Screen inspection exposed inconsistent
   synthetic build bytes (018 versus intended 012); corrected the fixture and
