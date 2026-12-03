@@ -228,3 +228,35 @@ EC-82 fix. Validate the application behavior with the simulator before any
 new live attempt. Two prior batch attempts remain unused. A future live
 cycle must explicitly state the one CPU-identification query in its bounds;
 the previous block-0000/type-8 limits do not silently expand.
+
+
+## Batch 1, attempt 2: real CPU identification corrected, EC 82 persists
+
+Under the owner's standing bounded-development approval, the cycle's stated
+bounds explicitly added one unchanged genuine CPUIdentifyMessage emitted by
+InField. Existing one-login/block-0000/type-8/one-record-reply caps remained.
+The first listener expired with no client traffic; its unused reservation was
+restarted, not counted as another panel attempt.
+
+The real CPU-identification reply validated. The owner's screenshot now shows
+Main 7.01.012 / RF 3.21.001 and bootloader 2.06.002. This confirms the old
+CPU-to-panel substitution hid the distinct RF version. Identification is now
+correct at that visible stage; full InField compatibility is not established.
+The screenshot also shows a selected firmware file and EC 82. No firmware
+operation was sent or enabled by the proxy; the selected filename does not
+establish causation, especially given earlier empty-field EC-82 observations.
+The displayed 57600 baud label remains inconsistent with actual gateway
+management read-back of 9600 and is not a UART measurement.
+
+A subsequent session did reach real application login and both bounded reads.
+The record reply again had status 2 / type 8 / number 0 / count 0. It arrived
+in 77 ms with 37 received bytes and no process-buffered tail. InField sent
+F4 202 ms after relay and FF 297 ms after relay, then the owner showed EC 82.
+No additional record query was observed. This is another prompt-reply/failure
+observation, not a controlled timing comparison or proof of reply semantics.
+
+The listener was stopped. Gateway read-back showed original firmware 0.4.0,
+UART 9600, raw client 0, zero write errors and connection counter 469. Trial 2
+is consumed; one live attempt remains. The source-backed CPU correction stays;
+there is no basis for an unchanged third attempt. No credentials, serial
+identifier or opaque record contents are reproduced in this assessment.

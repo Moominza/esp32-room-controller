@@ -6,6 +6,11 @@ Versions follow [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- Bounded live attempt 2 verified distinct CPU identification: InField now shows
+  Main 7.01.012 / RF 3.21.001 and bootloader 2.06.002. Real login and reads
+  completed, but EC 82 persists; record77ms / received37 / buffered0. Listener
+  stopped and gateway idle9600 verified; one approved live attempt remains.
+
 - Manufacturer CPUIdentifyMessage evidence disproves substituting panel `72 00`
   for InField's `72 01` query. Removed translation; added encrypted single-use
   unchanged forwarding opt-in with no retry/substitution on missing response.

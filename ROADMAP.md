@@ -146,7 +146,10 @@ This is a custom BLE client gateway, not an ESPHome Bluetooth proxy.
 - [x] Identify separate manufacturer CPUIdentifyMessage builder; remove wrong
       panel-query substitution and add opt-in one-use unchanged CPU query.
       Distinct simulator versions and 47 host tests pass.
-- [ ] Validate CPU-identification distinction with actual software-only InField.
+- [x] Distinct CPU path reached actual software-only InField; empty record still
+      led to EC 82.
+- [x] Live batch attempt 2: real CPU reply shows RF3.21.001 versus Main7.01.012;
+      actual login/reads completed, EC 82 remains. Listener stopped, one attempt left.
 - [ ] Establish full local-response framing/sequence contract before another FF
       experiment or live attempt; two approved live attempts remain.
 - [ ] Establish active product handler and accepted reply contract before
