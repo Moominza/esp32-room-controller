@@ -1,0 +1,72 @@
+# InField EC-82 offline analysis
+
+Date: 2026-12-03. No live panel operation was performed for this analysis.
+
+## Established observations
+
+The corrected local F4 acknowledgement (01) progressed actual InField beyond
+its prior EC-74 IP/PCS warning. Both fictional and real panel sessions then
+reached application authentication and two bounded reads before EC 82. The
+real record reply had command/status byte C2, length 0025, action 03, type 8,
+number 0 and count field 0. Opaque contents were not retained or inspected.
+Changing only the low nibble to 0 in the empty synthetic fixture did not remove
+EC 82. This does not prove that the actual record body is empty or invalid.
+
+## Manufacturer-code evidence
+
+Inspection uses the unchanged installed InField 5.6.75 binary and DLL; hashes
+and unpacking provenance are in infield-network-identification.md. Addresses
+are virtual addresses for those exact copies, not portable API entry points.
+
+| Component | Location | Observation | Limit |
+| --- | --- | --- | --- |
+| WinLoad37 record serializer | DLL 00627ABC | Builds C8 / 0025 / action and three big-endian record words; fixed 37-byte buffer | Does not document record type 8's meaning |
+| WinLoad37 record upload parser | DLL 00627DA0 | Checks checksum result, seeks to offset 10 and copies 26 data bytes | Does not establish that arbitrary record contents constitute a valid product inventory |
+| Variable record serializer | DLL 0062ED8C | Upload action 3 uses header length 000B; expected reply size is count times record size plus 11 | Different wire path from observed 0025 request; not permission to expand relay bounds |
+| Record-size lookup | DLL 005BB33C | Masks type with 7F; type 8 table entry returns 17 | Size applies where this function is called, notably variable serializer; catalogue schema unverified |
+| Executable record builder | EXE 00ADF218..00ADF303 | TEVOCommunicator upload builder creates an 11-byte upload header with type, start and count | Static code presence does not show this is the active MG5050 path |
+| Executable record result handler | EXE 00ADF436..00ADF4E1 | TEVO handler uses declared packet length minus 11 to copy data from offset 10, with a 523-byte declared-length ceiling | Active handler and complete parser state were not observed |
+| Legacy MG response validation | EXE 00AE7304..00AE74AD | MG handler checks checksum, decoded command and additional current-command fields | No active call stack proves this handler accepted/rejected the observed C frame |
+| Command decoding | EXE 006B79AC / 006B79B4 | Separates high command nibble and low nibble | Does not itself assign error semantics to low nibble 2 |
+
+The observed outgoing C8 header 0025 is evidence of a fixed-length request;
+it is not evidence that the variable-length expected-size formula should be
+applied to that request. For example, 248 times 17 plus 11 equals 4227, but
+claiming this is the actual expected reply size would conflate different
+serializer paths. No such 4227-byte read or relay is enabled.
+
+The manufacturer's fixed upload handler checks constants 02000400 and
+82000401 returned by checksum validation. Those checks are not low-nibble
+record-status decoding. The existing adapter accepts only an exact bounded
+record target and one checksum-valid matching 37-byte reply; that establishes
+transport integrity and scope, not semantic success.
+
+## Remaining explanations to distinguish
+
+- The panel may return no useful type-8 records for this request, or may require
+  a different legitimate sequence. Count-field zero alone does not prove either.
+- The selected InField product communicator may expect a different reply layout
+  or context than our narrow adapter supplies. Its active class/handler has not
+  been established from a runtime trace.
+- The adapter canonicalizes application login and strips unverified request
+  metadata. Accepted normal PAI-style authentication is not proof of equivalence
+  to every InField-specific capability or subsequent exchange.
+- FF is named disconnect by PAI, but this adapter currently closes on it without
+  implementing a reply. It follows F4 after discovery and after the failed
+  operation; packet order alone cannot establish it causes EC 82.
+
+These are unresolved alternatives, not diagnosed faults. Neither a panel
+firmware upgrade nor a Leonardo reflash is justified as a remedy by this evidence.
+
+## Next meaningful gate
+
+No further identical live login is requested. Before another live attempt,
+establish the active product communicator and its accepted record-response
+contract, or obtain a manufacturer/reference transaction that demonstrates it.
+Any proposed code correction must retain exact read targeting, opaque encrypted
+delivery, no payload logging, consumed one-use budgets, no writes/resets/output,
+and gateway restoration. Changes in accepted data volume or catalogue access
+would require a separate concrete scope and owner approval.
+
+The current offline result is a narrower diagnosis and verified distinctions,
+not a completed EC-82 fix or evidence that Ethernet integration is impossible.

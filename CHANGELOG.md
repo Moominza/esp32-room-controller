@@ -6,6 +6,10 @@ Versions follow [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- Offline record-path assessment distinguishes fixed and variable serializers,
+  checksum checks and application response handlers without assuming an active
+  call stack. No EC-82 fix or expanded read/relay is claimed; no live test ran.
+
 - Corrected-F4 live trial authenticated and returned both real replies, including
   type-8 status 2 / number 0 / count 0; owner still reported EC 82. Consumed the
   single allowance, stopped the listener and verified gateway idle at 9600.

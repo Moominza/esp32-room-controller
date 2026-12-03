@@ -133,6 +133,10 @@ This is a custom BLE client gateway, not an ESPHome Bluetooth proxy.
 - [x] Approved corrected-F4 live trial: authentication/block read succeeded and
       real type-8 reply returned status 2 / number 0 / count 0; EC 82 remains.
       Allowance consumed, listener stopped and gateway idle at 9600 verified.
+- [x] Document fixed/variable record paths and response-handler evidence in
+      [offline analysis](docs/infield-record-analysis.md); no wire-volume expansion.
+- [ ] Establish active product handler and accepted reply contract before
+      proposing another live login; EC 82 remains unresolved.
 - [ ] Establish record-response/product-error semantics offline; full InField
       compatibility remains open. Local FF remains blocked pending verification.
 - [ ] Establish error-74/status semantics; sustained InField stability and the
