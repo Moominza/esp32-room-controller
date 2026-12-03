@@ -301,3 +301,37 @@ one hour (default unchanged), matching the simulator's manual-test window.
 Previously several untouched reservations expired before the owner could
 connect. This only extends listening time: session deadlines, connection limits,
 UART ownership checks and all one-use read/authentication budgets are unchanged.
+
+
+## Final batch attempt: genuine source is already 2; first block timed out
+
+The owner submitted the real login. Identification and the real CPU query
+validated, then InField supplied recognized WinLoad source 2. The normal
+filtered login therefore had the same source as the previous forced-IP
+baseline, and the panel accepted authentication. The source-preservation
+option did not create a changed-source A/B trial. The manufacturer's source-4
+builder exists, but it was not evidence that this running client supplied 4.
+No source-ID remedy for EC 82 can be inferred from this run.
+
+The block-0000 request then timed out. The response parser received 37 bytes
+containing one valid E-class live event and no matching read response. The
+record query was never reached. This is a different observed failure point
+from the preceding two batch attempts that returned the record promptly.
+The event demonstrates received panel traffic, not successful delivery of
+the requested block. Zero bridge write errors do not rule out dropped UART
+input or other transport/session faults. Neither checksum translation, a
+password error, wiring failure nor a need for firmware upgrade is established.
+The trace does not itself establish which UI error the owner saw in this run.
+
+The listener was stopped. Management read-back confirmed original gateway
+0.4.0, UART 9600, raw client 0, zero write errors and connection counter 479.
+Trial 3 is consumed and batch 1 exhausted; no automatic retry, alternate
+password/source, record read, write, reset or firmware operation followed.
+
+The next offline gate must distinguish intermittent first-read loss from the
+separate prompt-record/EC-82 failure. Review the legacy bridge's bounded UART
+receive buffer and synchronous Ethernet writes, session lifetimes and event/
+reply interleaving before proposing more live activity. Any bridge changes
+need isolated bench validation and identified hardware; the current gateway
+was not reflashed. The previously observed 64-byte partial stream and this
+event-only response make buffering/timing worth investigating, not diagnosed.

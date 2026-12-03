@@ -152,8 +152,11 @@ This is a custom BLE client gateway, not an ESPHome Bluetooth proxy.
       actual login/reads completed, EC 82 remains. Listener stopped, one attempt left.
 - [x] Prepare source-preserving normal login/read experiment from manufacturer
       builder and PAI enum evidence, with 49 passing host tests.
-- [ ] Run final batch attempt with recognized InField source retained; one live
-      attempt remains. No FF acknowledgement or wider record relay enabled.
+- [x] Final batch attempt: genuine source2, login accepted; first block timed
+      out with a valid E event and no read reply. Record not reached; no changed
+      source A/B occurred. Listener stopped; batch exhausted.
+- [ ] Offline: distinguish intermittent first-read loss from prompt-record EC82;
+      review bridge buffering/session behavior before proposing further live work.
 - [ ] Establish active product handler and accepted reply contract before
       proposing another live login; EC 82 remains unresolved.
 - [ ] Establish record-response/product-error semantics offline; full InField

@@ -6,6 +6,11 @@ Versions follow [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- Final batch trial authenticated with genuine InField source 2, unchanged from
+  baseline. First block read timed out after one valid live event; record query
+  not reached. Stopped listener, verified gateway idle9600 and marked batch
+  exhausted. No source-ID fix or transport-fault cause is claimed.
+
 - Prepared opt-in preservation of InField's recognized WinLoad source 1-4 in
   normal filtered login and bounded block reads. Password bytes remain unchanged;
   unknown metadata stays discarded, read targets/budgets unchanged. Forty-nine
