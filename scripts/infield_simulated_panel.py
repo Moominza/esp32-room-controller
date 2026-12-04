@@ -131,9 +131,12 @@ class SimulatedBaud:
 def version_bytes(text):
     """"3.21.001" as the three version bytes of an identification reply."""
     parts = text.split(".")
-    if len(parts) != 3 or not all(p.isdigit() and int(p) < 256 for p in parts):
+    # InField shows the middle byte in hexadecimal digits and the others in
+    # decimal: 3.21.001 is carried as 03 21 01.
+    if (len(parts) != 3 or not all(p.isdigit() for p in parts) or len(parts[1]) > 2
+            or int(parts[0]) > 255 or int(parts[2]) > 255):
         raise ValueError("Version must look like 3.21.001")
-    return bytes(int(p) for p in parts)
+    return bytes([int(parts[0]), int(parts[1], 16), int(parts[2])])
 
 
 def cpu_fixture(version="1.02.003"):

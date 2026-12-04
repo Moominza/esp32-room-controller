@@ -712,6 +712,22 @@ second-processor version; the simulated main version already matched the real
 panel, and the boot version is not simulated. So invented versions are only one
 possible cause. All 34 probes install.
 
+Traced run with `--rf-version` (simulator only). InField showed RF 3.15.001:
+the simulator had encoded the middle number as decimal 21, which InField prints
+in hexadecimal. Fixed afterwards.
+
+- Parts 0, 1 and 2 of 4 were chosen for upgrade.
+- EnterProgramming succeeded. Part 0 has one area, not flagged to skip.
+- No `EnterProg` line followed; the loop ended and InField logged
+  `ExitProgramming`, `END`.
+
+Static reading of the code between those two points: InField looks up the
+firmware data for the area (0x00A703E8) using the area type and several bytes it
+holds about the product; when nothing is found it sets result 0x65 and leaves
+without programming. This path fits the trace but was not itself probed. Which
+panel replies supply those bytes is not yet known; the boot version, which the
+simulator does not report, is a candidate.
+
 ### Longer held session (simulator, no tracer)
 
 With the simulator-only limits raised to 4,000 reads and 4,500 messages (the
