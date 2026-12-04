@@ -13,7 +13,7 @@ been run against the panel.** The read-only adapter is unchanged in behaviour.
 | Real InField through this adapter, upgrade task to its end | One rehearsal against the fake gateway and panel |
 | The real panel accepts any write or bootloader command | Unknown |
 | Real bootloader reply format and block size | Unknown; the simulator guessed them |
-| The Leonardo carries full-size blocks at 57600 to the panel's UART | Unknown |
+| The Leonardo carries full-size blocks at 57600 on its UART pins | Jumper loopback on the real board: no bytes lost, some delays over 1 s |
 
 ## Levels
 
@@ -78,6 +78,23 @@ python scripts/gateway_loopback_test.py --panel-disconnected `
   --gateway-key-file secrets.gateway-management.secret
 ```
 
+### Carry test result (real Leonardo, panel wires removed)
+
+Test data came back through the jumper; no panel was involved.
+
+| Run | Blocks at 57600 | Result |
+|---|---|---|
+| Script, 1 s wait | 968 of 263 bytes, 100 of 519 bytes | **FAIL**: one 519-byte block had not returned after 1 s; the next read was then wrong, consistent with the late echo |
+| Longer 10 s wait, each block timed (one-off script) | 968 of 263 bytes, 1000 of 519 bytes | All intact; three took 1.2, 1.7 and 2.1 s (medians 47 and 94 ms) |
+
+In both runs the gateway's UART receive count rose by exactly its transmit count
+(306516 and 773608 bytes, the latter equal to what the test sent) with no write
+errors, and speed changes between 9600 and 57600 read back correctly. So no
+bytes were lost, but about one block in 750 was delayed by more than a second.
+Where the delay arises (network or gateway) is not known. How InField and the
+adapter cope with a late block reply has not yet been rehearsed. The loopback
+says nothing about the panel's own timing or replies.
+
 ## Go / no-go before a real attempt
 
 Format is treated as the point of no return (inferred from its name and place in
@@ -86,9 +103,10 @@ recovered. The owner has said a 307USB can be arranged by the end of December
 2026 and that other options exist.
 
 - [ ] Rehearsal with real InField ends in "Transfer completed successfully!".
-- [ ] Gateway carry test of full-size frames at 57600, panel disconnected.
-      First skipped, then taken up again by the owner (2026-12-04); not yet run.
-- [ ] Gateway speed change 9600 / 57600 / 9600 on the real Leonardo.
+- [x] Gateway carry test of full-size frames at 57600, panel disconnected: no
+      bytes lost; occasional delays up to 2.1 s (see above).
+- [ ] Rehearsal with delayed block replies (`--stall` on the fake gateway).
+- [x] Gateway speed change 9600 / 57600 / 9600 on the real Leonardo.
 - [ ] Home Assistant / PAI stopped; no USB serial monitor on the gateway.
 - [ ] Panel configuration saved and installer code at hand.
 - [ ] Panel mains and battery healthy; PC on mains power and not restarting.

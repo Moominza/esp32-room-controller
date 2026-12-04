@@ -52,6 +52,11 @@ Versions follow [Semantic Versioning](https://semver.org/).
 - Rehearsal: real InField ran its upgrade to the end through the adapter against
   the fake gateway (968 blocks). Nothing sent to the gateway or panel.
 - Added `scripts/gateway_loopback_test.py`, a jumper loopback carry test.
+- Carry test on the real Leonardo, panel wires removed: the script run failed on
+  one 519-byte block not back within 1 s; a timed rerun with a 10 s wait returned
+  all 1968 blocks intact, three delayed 1.2 to 2.1 s. No bytes lost in either.
+  The adapter now logs InField's block wait and slow replies; the fake gateway
+  gained `--stall` to delay block replies.
 
 - Live: with the connection held, real InField logged in to the panel and read
   status for about 34 s (102 reads), then disconnected; the adapter released the

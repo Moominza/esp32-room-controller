@@ -183,8 +183,9 @@ This is a custom BLE client gateway, not an ESPHome Bluetooth proxy.
 - [x] Build the upgrade adapter: allowed commands, bounds, stop rules and
       gateway 57600 for the transfer (fake gateway tests only).
 - [x] Rehearse real InField through the adapter against the fake gateway.
-- [ ] Gateway carry test of full-size frames at 57600, jumper in place of the
-      panel (tool written and tested against the fake gateway; not yet run).
+- [x] Gateway carry test of full-size frames at 57600, jumper in place of the
+      panel: no bytes lost; occasional block delays up to 2.1 s.
+- [ ] Rehearse real InField with delayed block replies.
 - [ ] Go / no-go list in `docs/infield-upgrade-adapter.md`; owner approval
       before any use on the panel.
 - [ ] A recovery plan agreed before any upgrade traffic reaches the panel.

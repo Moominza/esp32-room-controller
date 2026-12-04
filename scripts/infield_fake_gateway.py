@@ -27,6 +27,7 @@ class FakePanel:
         self.received = []  # (command byte, bootloader command or None, rate)
         self.blocks = 0
         self.silent = set()  # Bootloader commands to leave unanswered, for tests.
+        self.stalls = {}  # Block number -> seconds to hold back its reply.
 
     def frames(self, buffer):
         """Consume and return the complete frames in a bytearray."""
@@ -149,6 +150,13 @@ class FakeGateway:
                     buffer.extend(chunk)
                     for frame in self.panel.frames(buffer):
                         reply = self.panel.answer(frame, self.baud)
+                        block = frame[0] == 0xa5 and frame[3] in (0x11, 0x31)
+                        delay = getattr(self.panel, "stalls", {}).get(self.panel.blocks) if block else None
+                        if delay and reply:
+                            if self.log:
+                                print(f"FAKE panel: holding block reply {self.panel.blocks} for {delay} s",
+                                      flush=True)
+                            self.stopped.wait(delay)
                         if reply:
                             connection.sendall(reply)
                         if self.log and frame[0] == 0xa5 and frame[3] in (0x11, 0x31):
@@ -208,8 +216,13 @@ def main():
     parser.add_argument("--data-port", type=int, default=10001)
     parser.add_argument("--admin-port", type=int, default=10002)
     parser.add_argument("--lifetime", type=int, default=3600)
+    parser.add_argument("--stall", action="append", default=[], metavar="BLOCK:SECONDS",
+                        help="Hold back one block reply, as the real gateway path sometimes does")
     args = parser.parse_args()
-    gateway = FakeGateway(args.gateway_key_file.read_bytes().strip(), FakePanel(),
+    panel = FakePanel()
+    panel.stalls = {int(block): float(seconds) for block, seconds in
+                    (item.split(":") for item in args.stall)}
+    gateway = FakeGateway(args.gateway_key_file.read_bytes().strip(), panel,
                           data_port=args.data_port, admin_port=args.admin_port, log=True)
     print(f"FAKE gateway and panel on 127.0.0.1:{gateway.data_port}/{gateway.admin_port}; "
           "nothing real is connected", flush=True)

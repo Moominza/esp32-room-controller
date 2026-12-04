@@ -45,6 +45,7 @@ BUDGETS = {"start": 4, "login": 4, "cpu": 4, "record": 4}
 IDENTIFICATION_LIMIT = 64
 WRITE_LIMIT = 2  # Per upgrade attempt: entering, and possibly leaving.
 BLOCK_LIMIT = 20000
+SLOW_BLOCK_SECONDS = 0.8
 CONNECTION_LIMIT = 4
 BLOCK_LOG_INTERVAL = 100
 SETTLE_SECONDS = 0.05  # After the gateway reports the bytes as written.
@@ -459,7 +460,13 @@ class Adapter:
             if self.blocks >= BLOCK_LIMIT:
                 raise Refused("block limit")
         timeout = timeout_hint if block else max(timeout_hint, 3)
+        if block and self.blocks == 0:
+            say(f"InField asks for a {timeout:.1f} s wait on each block")
+        started = time.monotonic()
         reply = self.link.boot_exchange(payload, timeout)
+        elapsed = time.monotonic() - started
+        if block and (reply is None or elapsed > SLOW_BLOCK_SECONDS):
+            say(f"Block index {index}: {'no reply' if reply is None else 'slow reply'} after {elapsed:.1f} s")
         status = None if reply is None or len(reply) < 5 else reply[4]
         if block:
             if status == 0 and index == self.next_index:
