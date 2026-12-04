@@ -502,3 +502,21 @@ Next gate: decide the live session bounds. Holding after F4 means continuous
 panel polling through an authenticated session, which needs a time limit, a
 read limit and the owner's approval before any live use. First extend the
 simulator run past the 32-read limit.
+
+### Longer held session (simulator, no tracer)
+
+With the simulator-only limits raised to 4,000 reads and 4,500 messages (the
+900 s session deadline unchanged), one session ran for about 267 s after the
+record reply: 1,065 reads answered, none more than 283 ms apart, and no blocked
+command. The owner saw no error, then clicked Disconnect and saw no error.
+
+At Disconnect InField sent only FF (16 bytes), left unanswered, then nothing
+more. It had not closed the TCP connection when the simulator's 60 s idle
+timeout closed its end. So the same FF is followed by further reads after the
+record reply and by silence on Disconnect. A live adapter therefore cannot
+release the panel on FF alone; it needs a short idle release after FF, which
+cancels if reads resume. Reads arrived every 250 ms, so a few seconds of
+silence is a clear margin in this simulation; live timing is not measured.
+
+All replies were zero-filled fixtures. Live panel replies, live events mixed
+into the stream and a session past 267 s remain untested.

@@ -6,6 +6,11 @@ Versions follow [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- Held simulator session ran about 267 s (1,065 reads) and InField disconnected
+  without an error, sending only FF and then falling silent. Simulator-only read
+  and message limits raised for this; its log is now written as the session
+  runs.
+
 - Added simulator-only InField runtime tracing (`scripts/infield_trace.py`) and
   a `--hold-after-record` simulator experiment. InField accepts the synthetic
   record; EC 82 there came from the connection closing on FF. With it held,

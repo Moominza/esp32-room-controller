@@ -5,12 +5,17 @@ compatibility, authentication, firmware inventory or upgrade support.
 """
 import argparse
 import contextlib
-import io
 from pathlib import Path
 import socket
+import sys
 from unittest.mock import patch
 
 import infield_identify_proxy as protocol
+
+# Bounds for the held-session experiment: InField polls about four times a
+# second and the adapter's 900 s session deadline still applies.
+HELD_READ_LIMIT = 4000
+HELD_MESSAGE_LIMIT = 4500
 
 
 def packet(data):
@@ -18,6 +23,23 @@ def packet(data):
     if len(data) != 36:
         raise ValueError("Fixture must have 36 bytes before checksum")
     return bytes(data) + bytes([sum(data) % 256])
+
+
+class PrefixedOutput:
+    """Mark every adapter log line as simulated, as soon as it is complete."""
+    def __init__(self, stream):
+        self.stream = stream
+        self.partial = ""
+
+    def write(self, text):
+        *lines, self.partial = (self.partial + text).split("\n")
+        for line in lines:
+            self.stream.write("SIMULATION: " + line + "\n")
+        self.stream.flush()
+        return len(text)
+
+    def flush(self):
+        self.stream.flush()
 
 
 def fixtures():
@@ -82,26 +104,24 @@ def run_session(connection, key, record_mode="blocked", hold_after_record=False)
         if protocol.canonical_record_upload(query) != query:
             raise ValueError("Simulation rejected non-canonical record query")
         return record_fixture(record_mode)
-    output = io.StringIO()
-    try:
-        with contextlib.ExitStack() as stack:
-            stack.enter_context(contextlib.redirect_stdout(output))
-            stack.enter_context(patch.object(protocol, "panel_identification", side_effect=identify_reply))
-            stack.enter_context(patch.object(protocol, "panel_start", return_value=passport))
-            stack.enter_context(patch.object(protocol, "panel_login", return_value=login_reply))
-            stack.enter_context(patch.object(protocol, "panel_status_read", side_effect=read_reply))
-            stack.enter_context(patch.object(protocol, "panel_record_upload", side_effect=record_reply))
-            # Defense against a forgotten live path: all backend connects fail.
-            stack.enter_context(patch.object(socket, "create_connection",
-                                             side_effect=RuntimeError("Simulation forbids backend connections")))
-            protocol.handle(connection, key, "SIMULATION.invalid", 0, baud,
-                            allow_start=True, login_budget=[1], canonical_login_mode=True,
-                            status_reads=True, inventory_budget=[8 if hold_after_record else 1],
-                            record_budget=[1] if record_mode != "blocked" else None,
-                            cpu_budget=[1], hold_after_record=hold_after_record)
-    finally:
-        for line in output.getvalue().splitlines():
-            print("SIMULATION: " + line, flush=True)
+    output = PrefixedOutput(sys.stdout)
+    with contextlib.ExitStack() as stack:
+        stack.enter_context(contextlib.redirect_stdout(output))
+        stack.enter_context(patch.object(protocol, "panel_identification", side_effect=identify_reply))
+        stack.enter_context(patch.object(protocol, "panel_start", return_value=passport))
+        stack.enter_context(patch.object(protocol, "panel_login", return_value=login_reply))
+        stack.enter_context(patch.object(protocol, "panel_status_read", side_effect=read_reply))
+        stack.enter_context(patch.object(protocol, "panel_record_upload", side_effect=record_reply))
+        # Defense against a forgotten live path: all backend connects fail.
+        stack.enter_context(patch.object(socket, "create_connection",
+                                         side_effect=RuntimeError("Simulation forbids backend connections")))
+        protocol.handle(connection, key, "SIMULATION.invalid", 0, baud,
+                        allow_start=True, login_budget=[1], canonical_login_mode=True,
+                        status_reads=True, inventory_budget=[8 if hold_after_record else 1],
+                        record_budget=[1] if record_mode != "blocked" else None,
+                        cpu_budget=[1], hold_after_record=hold_after_record,
+                        read_limit=HELD_READ_LIMIT if hold_after_record else 32,
+                        message_limit=HELD_MESSAGE_LIMIT if hold_after_record else 256)
 
 
 def main():

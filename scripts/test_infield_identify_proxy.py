@@ -189,6 +189,23 @@ class ProxyTests(unittest.TestCase):
         self.assertIn("FF left unanswered", output.getvalue())
         self.assertNotIn("BLOCKED", output.getvalue())
 
+    def test_only_the_held_experiment_raises_simulated_session_limits(self):
+        for hold, reads, messages in ((False, 32, 256),
+                                      (True, simulation.HELD_READ_LIMIT,
+                                       simulation.HELD_MESSAGE_LIMIT)):
+            with patch.object(proxy, "handle") as handle:
+                simulation.run_session(Mock(), b"demo", "status2-empty", hold)
+            self.assertEqual(handle.call_args.kwargs["read_limit"], reads)
+            self.assertEqual(handle.call_args.kwargs["message_limit"], messages)
+
+    def test_simulation_log_lines_are_prefixed_when_complete(self):
+        stream = io.StringIO()
+        output = simulation.PrefixedOutput(stream)
+        output.write("one")
+        self.assertEqual(stream.getvalue(), "")
+        output.write(" line\ntwo\n")
+        self.assertEqual(stream.getvalue(), "SIMULATION: one line\nSIMULATION: two\n")
+
     def test_record_transport_summary_counts_existing_buffer_without_io(self):
         transport = proxy.PanelSession("unused.invalid", 0)
         private = b"PRIVATE BUFFER CONTENT"

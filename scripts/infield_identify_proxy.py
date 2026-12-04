@@ -496,7 +496,7 @@ def _handle(connection: socket.socket, password: bytes, host: str, port: int,
            canonical_login_mode: bool = False, status_reads: bool = False,
            inventory_budget=None, transport=None, record_budget=None, cpu_budget=None,
            preserve_client_source=False, quiet_before_inventory=False,
-           hold_after_record=False) -> None:
+           hold_after_record=False, read_limit=32, message_limit=256) -> None:
     transport_args = {"transport": transport} if transport is not None else {}
     key = password
     authenticated = False
@@ -512,7 +512,7 @@ def _handle(connection: socket.socket, password: bytes, host: str, port: int,
     record_returned_at = None
     held = False
     deadline = time.monotonic() + 900
-    for _ in range(256):
+    for _ in range(message_limit):
         if time.monotonic() >= deadline:
             break
         header, payload = read_message(connection, key)
@@ -561,7 +561,7 @@ def _handle(connection: socket.socket, password: bytes, host: str, port: int,
             query = canonical_status_read(payload, allow_inventory_zero=inventory_enabled,
                                           source_id=read_source)
             permitted = inventory_enabled if inventory_request else status_reads
-            if not permitted or not panel_authenticated or query is None or reads >= 32:
+            if not permitted or not panel_authenticated or query is None or reads >= read_limit:
                 if len(payload) == 37:
                     print(f"Blocked read address: 0x{int.from_bytes(payload[2:4], 'big'):04x}", flush=True)
                 print("Read blocked: only authenticated, bounded RAM status blocks may pass", flush=True)
@@ -728,13 +728,13 @@ def handle(connection, password, host, port, baud_controller=None, allow_start=F
            login_budget=None, canonical_login_mode=False, status_reads=False,
            inventory_budget=None, persistent_panel=False, record_budget=None,
            immediate_acks=False, cpu_budget=None, preserve_client_source=False, quiet_before_inventory=False,
-           hold_after_record=False):
+           hold_after_record=False, read_limit=32, message_limit=256):
     transport = PanelSession(host, port, immediate_acks=immediate_acks) if persistent_panel else None
     try:
         return _handle(connection, password, host, port, baud_controller, allow_start,
                        login_budget, canonical_login_mode, status_reads, inventory_budget, transport,
                        record_budget, cpu_budget, preserve_client_source, quiet_before_inventory,
-                       hold_after_record)
+                       hold_after_record, read_limit, message_limit)
     finally:
         # Release raw stream before main() tries authenticated baud restoration.
         if transport is not None:
