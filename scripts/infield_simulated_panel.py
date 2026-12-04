@@ -82,6 +82,18 @@ def close_fixture():
     return packet(b"p" + bytes(35))
 
 
+def with_boot_version(reply, version):
+    """An identification reply reporting a bootloader version in bytes 18..20.
+
+    Offset from PAI's InitiateCommunicationResponse. None leaves it zero.
+    """
+    if version is None:
+        return reply
+    response = bytearray(reply[:-1])
+    response[18:21] = version_bytes(version)
+    return packet(response)
+
+
 class PrefixedOutput:
     """Mark every adapter log line as simulated, as soon as it is complete.
 
@@ -159,7 +171,7 @@ def record_fixture(mode):
 
 @contextlib.contextmanager
 def backend(record_mode="blocked", explore_reads=False, ack_writes=False,
-            answer_close=False, rf_version="1.02.003"):
+            answer_close=False, rf_version="1.02.003", boot_version=None):
     """Replace all panel I/O once; yield a function serving one connection.
 
     The fictional UART is shared, so parallel connections are possible, as
@@ -168,7 +180,8 @@ def backend(record_mode="blocked", explore_reads=False, ack_writes=False,
     if record_mode not in ("blocked", "status0-empty", "status2-empty"):
         raise ValueError("Unknown simulation mode")
     identification, passport, login_reply = fixtures()
-    cpu_reply = cpu_fixture(rf_version)
+    cpu_reply = with_boot_version(cpu_fixture(rf_version), boot_version)
+    identification = with_boot_version(identification, boot_version)
     session = threading.local()  # One connection per thread.
     baud = SimulatedBaud()
     strict_read = protocol.canonical_status_read
@@ -266,6 +279,8 @@ def main():
                         help="With --ack-writes, answer the following 0x70 with a guessed reply")
     parser.add_argument("--rf-version", default="1.02.003", type=str,
                         help="Version the simulated second processor reports")
+    parser.add_argument("--boot-version",
+                        help="Bootloader version both simulated identifications report")
     args = parser.parse_args()
     if args.answer_close and not args.ack_writes:
         parser.error("--answer-close needs --ack-writes")
@@ -275,7 +290,8 @@ def main():
     expiry = time.monotonic() + args.lifetime
     print(f"SIMULATION ONLY listening on {args.bind}:{args.port}; no alarm backend; mode={args.record_mode}; hold_after_record={args.hold_after_record}", flush=True)
     with socket.socket() as server, backend(args.record_mode, args.explore_reads, args.ack_writes,
-                                         args.answer_close, args.rf_version) as serve:
+                                         args.answer_close, args.rf_version,
+                                         args.boot_version) as serve:
         server.bind((args.bind, args.port))
         server.listen(4)
         server.settimeout(1)

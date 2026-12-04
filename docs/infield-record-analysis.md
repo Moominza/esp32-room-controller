@@ -735,6 +735,14 @@ is chosen from version numbers InField holds. Which replies supply them is
 easier to observe than to trace statically: new probes record the area type and
 version arguments, the chosen file name and the section count. All 37 install.
 
+Traced run with the lookup probes (simulator only): one lookup, area type 1,
+with version arguments 0,0,0 (then 1,0,0), and no file found. So InField held a
+zero version at that point. PAI's identification reply layout puts a bootloader
+version in bytes 18..20, which the simulator left zero; the same layout matches
+the simulator's product, main version and zero serial as InField displays them.
+`--boot-version` now fills those bytes. Whether InField's zero version is this
+field is an inference until a run shows the arguments change.
+
 ### Longer held session (simulator, no tracer)
 
 With the simulator-only limits raised to 4,000 reads and 4,500 messages (the

@@ -341,6 +341,15 @@ class ProxyTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 simulation.version_bytes(bad)
 
+    def test_simulated_bootloader_version_is_opt_in(self):
+        plain = simulation.fixtures()[0]
+        self.assertEqual(plain[18:21], bytes(3))
+        self.assertEqual(simulation.with_boot_version(plain, None), plain)
+        reply = simulation.with_boot_version(plain, "2.06.002")
+        self.assertEqual(reply[18:21], bytes([2, 6, 2]))
+        self.assertEqual(reply[:18], plain[:18])
+        self.assertEqual(sum(reply[:-1]) % 256, reply[-1])
+
     def test_session_note_reports_timing_only(self):
         with patch.object(proxy.time, "monotonic", return_value=12.5):
             note = proxy.session_note(2, "closed", 10.0)
