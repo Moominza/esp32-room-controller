@@ -40,6 +40,9 @@ Versions follow [Semantic Versioning](https://semver.org/).
   `--ack-bootloader` answers them with guessed replies and discards firmware
   data. First run: format, initialise and format check succeeded; the rate
   request 0x83 (57600) was refused and is now echoed by the simulator.
+- Simulator run: InField reported success for both firmware parts (484 blocks
+  each), then stopped at the next part on a repeated start handshake, which
+  the simulator now allows. Live limits unchanged.
 
 - Live: with the connection held, real InField logged in to the panel and read
   status for about 34 s (102 reads), then disconnected; the adapter released the

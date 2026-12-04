@@ -794,6 +794,24 @@ substitutes that byte for 57600 ("Do to patch value=1") and requires it echoed;
 the simulator now does so with `--ack-bootloader`. A live adapter would have to
 set the gateway to 57600 for it.
 
+### Both firmware parts transferred (simulator)
+
+| Step, for each of the two firmware parts | Result reported by InField |
+|---|---|
+| Format, Initialize, ValidateFormat, Initialize | Success |
+| Programming: 484 blocks of 256 bytes | Success |
+| ValidateProgramming, ExitProg | Success |
+
+InField then took up a third part that is not firmware (area type 3). EnterProg
+and Validate-stage identification followed, then it repeated the start
+handshake on the same connection, which the adapter allows only once; the
+session closed there. The simulator now allows repeats with `--ack-bootloader`.
+The live adapter keeps one start and one login per connection.
+
+This shows only that InField accepts the guessed replies. No data was checked
+or stored, the block size was chosen by the simulator, and a panel may answer
+differently.
+
 ### Longer held session (simulator, no tracer)
 
 With the simulator-only limits raised to 4,000 reads and 4,500 messages (the

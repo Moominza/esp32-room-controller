@@ -511,7 +511,7 @@ def _handle(connection: socket.socket, password: bytes, host: str, port: int,
            inventory_budget=None, transport=None, record_budget=None, cpu_budget=None,
            preserve_client_source=False, quiet_before_inventory=False,
            hold_after_record=False, read_limit=32, message_limit=256,
-           hold_seconds=None, hold_reads=None, ff_release=None) -> None:
+           hold_seconds=None, hold_reads=None, ff_release=None, start_limit=1) -> None:
     transport_args = {"transport": transport} if transport is not None else {}
     key = password
     authenticated = False
@@ -653,7 +653,7 @@ def _handle(connection: socket.socket, password: bytes, host: str, port: int,
             print("Panel authentication succeeded; writes and bootloader entry remain blocked", flush=True)
             continue
         if allow_start and last_identification is not None and start_allowed(kind, command, payload):
-            if starts:
+            if starts >= start_limit:  # Live use keeps the default of one.
                 print("Start handshake repeat blocked; no login retry", flush=True)
                 return
             starts += 1
@@ -770,14 +770,14 @@ def handle(connection, password, host, port, baud_controller=None, allow_start=F
            inventory_budget=None, persistent_panel=False, record_budget=None,
            immediate_acks=False, cpu_budget=None, preserve_client_source=False, quiet_before_inventory=False,
            hold_after_record=False, read_limit=32, message_limit=256,
-           hold_seconds=None, hold_reads=None, ff_release=None):
+           hold_seconds=None, hold_reads=None, ff_release=None, start_limit=1):
     transport = PanelSession(host, port, immediate_acks=immediate_acks) if persistent_panel else None
     try:
         return _handle(connection, password, host, port, baud_controller, allow_start,
                        login_budget, canonical_login_mode, status_reads, inventory_budget, transport,
                        record_budget, cpu_budget, preserve_client_source, quiet_before_inventory,
                        hold_after_record, read_limit, message_limit,
-                       hold_seconds, hold_reads, ff_release)
+                       hold_seconds, hold_reads, ff_release, start_limit)
     finally:
         # Release raw stream before main() tries authenticated baud restoration.
         if transport is not None:

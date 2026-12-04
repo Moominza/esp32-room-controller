@@ -198,6 +198,29 @@ class ProxyTests(unittest.TestCase):
             self.assertEqual(handle.call_args.kwargs["read_limit"], reads)
             self.assertEqual(handle.call_args.kwargs["message_limit"], messages)
 
+    def test_repeated_start_is_allowed_only_for_the_simulated_upgrade(self):
+        for ack_boot, repeats in ((False, 1), (True, simulation.UPGRADE_SESSION_REPEATS)):
+            with patch.object(proxy, "handle") as handle:
+                with simulation.backend("status2-empty", ack_writes=True,
+                                        ack_boot=ack_boot) as serve:
+                    serve(Mock(), b"demo", True)
+            self.assertEqual(handle.call_args.kwargs["start_limit"], repeats)
+            self.assertEqual(handle.call_args.kwargs["login_budget"], [repeats])
+        start = b"\x5f\x20" + bytes(31) + b"\x02\x00\x00\x81"
+        queries = [(3, 0xf0, b"demo"), (4, 0, proxy.IDENTIFY), (4, 0, start), (4, 0, start)]
+        frames = [(proxy.encode(kind, command, payload, b"demo")[:16], payload)
+                  for kind, command, payload in queries]
+        for limits, calls in (({}, 1), ({"start_limit": 2}, 2)):
+            output = io.StringIO()
+            with contextlib.redirect_stdout(output):
+                with patch.object(proxy, "read_message", side_effect=frames + [EOFError()]):
+                    with patch.object(proxy, "panel_identification", return_value=b"ident"):
+                        with patch.object(proxy, "panel_start", return_value=bytes(37)) as panel:
+                            with contextlib.suppress(EOFError):
+                                proxy._handle(Mock(), b"demo", "unused.invalid", 0,
+                                              allow_start=True, **limits)
+            self.assertEqual(panel.call_count, calls)
+
     def test_simulation_log_lines_are_prefixed_when_complete(self):
         stream = io.StringIO()
         output = simulation.PrefixedOutput(stream)

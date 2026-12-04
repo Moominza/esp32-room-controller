@@ -32,6 +32,10 @@ SIMULATED_BLOCK_SIZE = 256  # GUESS; the format reply tells InField this size
 SIMULATED_BLOCK_LIMIT = 20000  # per connection
 SIMULATED_BOOT_LIMIT = 200  # other bootloader commands, per connection
 BLOCK_LOG_INTERVAL = 200
+# After the firmware parts InField repeats the start handshake and login on the
+# same connection for the next part.
+UPGRADE_SESSION_REPEATS = 4
+UPGRADE_WRITE_LIMIT = 4000
 # InField's TConnectionIP.DoInit can replace the rate index with this byte
 # ("Set baud rate to 57600 (Do to patch value=1)") and wants it echoed.
 PATCHED_57600_SELECTOR = 0x83
@@ -88,6 +92,7 @@ def boot_fixture(request):
 
 
 def acknowledging_reader(read, session, answer_close=False, ack_boot=False):
+    write_limit = UPGRADE_WRITE_LIMIT if ack_boot else SIMULATED_WRITE_LIMIT
     """Wrap the adapter's reader so the SIMULATOR answers 0x60 itself.
 
     Only after a block read on the same connection, which the adapter has by
@@ -143,7 +148,7 @@ def acknowledging_reader(read, session, answer_close=False, ack_boot=False):
                                                        subcommand=header[6]))
                 continue
             if not (serial and payload[0] == 0x60 and getattr(session, "after_read", False)
-                    and session.writes < SIMULATED_WRITE_LIMIT):
+                    and session.writes < write_limit):
                 return header, payload
             session.writes += 1
             print(f"Simulated 0x60 number {session.writes}: byte1=0x{payload[1]:02x} "
@@ -296,11 +301,14 @@ def backend(record_mode="blocked", explore_reads=False, ack_writes=False,
     def serve(connection, key, hold_after_record=False):
         session.after_read, session.writes, session.unanswered = False, 0, 0
         session.blocks, session.boot = 0, 0
+        repeats = UPGRADE_SESSION_REPEATS if ack_boot else 1
+        inventory = 8 if hold_after_record else 1
         protocol.handle(connection, key, "SIMULATION.invalid", 0, baud,
-                        allow_start=True, login_budget=[1], canonical_login_mode=True,
-                        status_reads=True, inventory_budget=[8 if hold_after_record else 1],
-                        record_budget=[1] if record_mode != "blocked" else None,
-                        cpu_budget=[1], hold_after_record=hold_after_record,
+                        allow_start=True, login_budget=[repeats], canonical_login_mode=True,
+                        status_reads=True, inventory_budget=[inventory * repeats],
+                        record_budget=[repeats] if record_mode != "blocked" else None,
+                        cpu_budget=[repeats], start_limit=repeats,
+                        hold_after_record=hold_after_record,
                         read_limit=HELD_READ_LIMIT if hold_after_record else 32,
                         message_limit=HELD_MESSAGE_LIMIT if hold_after_record else 256)
     output = PrefixedOutput(sys.stdout)
