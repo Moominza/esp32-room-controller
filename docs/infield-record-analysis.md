@@ -575,6 +575,21 @@ zero data) is a **guess**; whatever InField does next may not match its
 behaviour with a real panel. Nothing is stored, and the live adapter has no
 such path.
 
+Result of one run with `--ack-writes` (simulator only, no tracer):
+
+- The first upgrade connection again repeated F0 after identification and was
+  rejected; InField retried about 32 s later.
+- Retry: login, read 0x0E2A, one 0x60 with byte 1 = 0x00 and address field
+  0x0E2A, i.e. the block just read.
+- After the guessed reply InField sent a 37-byte 0x70. PAI uses a 0x70 from the
+  PC as close-connection; its fields here were not logged. The simulator blocked
+  it and closed that connection (about 4 s after it opened).
+- InField then stayed on "Connecting" for more than 4 minutes without opening
+  another connection, while the monitoring connection kept polling.
+
+This does not show whether 0x70 is InField's normal next step or its reaction to
+the guessed reply.
+
 ### Longer held session (simulator, no tracer)
 
 With the simulator-only limits raised to 4,000 reads and 4,500 messages (the
