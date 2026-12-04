@@ -40,7 +40,7 @@ as application 7.01.012 / bootloader 2.06.002.
 - Bootloader frames must match InField's shape, length and checksum. Block size
   and order are not enforced; an unexpected index is logged. Panel replies are
   passed on unchanged.
-- After format, the limits on starts, logins, identifications and writes no
+- After format, the limits on starts, identifications and writes (not logins) no
   longer refuse anything, so an InField retry is not blocked.
 - Whichever connection last started a panel session owns the panel. InField's
   other, still polling connection is answered from the last genuine replies.
@@ -151,6 +151,48 @@ Real InField, adapter with both write options, fake panel with a non-zero flag
 block and a made-up Panel ID containing zeros: "Transfer completed
 successfully!". The write was accepted, both parts (968 blocks) were carried and
 the closing login, read and close ran.
+
+## Live upgrade, 4 December 2026 (real panel): succeeded
+
+Result read back from the panel: application 7.01.012 to **7.16.000**, RF
+3.21.001 to **3.50.030**, bootloader 2.06.002 unchanged. Real InField, this
+adapter, the Leonardo gateway.
+
+What went wrong on the way:
+
+1. The adapter threw away the panel's first answer to close (0x70). InField
+   resent it, got an answer and erased the panel. The operator's log reading was
+   a few seconds old and **the adapter was stopped just as the transfer began**,
+   on the wrong belief that nothing had been erased. Check live state
+   immediately before stopping anything.
+2. The erased panel's bootloader still answers identification at 9600
+   (application 0.00.000), and InField then offers the upgrade itself without a
+   login. `--recovery` carries this. The erase could be repeated.
+3. No block was answered at the gateway's 9600, 38400, 57600 or 115200 (19200
+   was not reached). A 16 MHz Leonardo sends "57600" as 58824 (+2.1 %), because of
+   an exception in the Arduino core. At 57143 (gateway `BAUD 57601`) the first
+   block was answered and all 484 followed.
+4. One erase was refused with status 0x10, "Encryption ID Mismatch" in InField's
+   table (Error 170), after the main part had failed. It was taken to be the next
+   part being attempted; not proven. A new session erased normally.
+5. After the transfer InField's closing login was rejected repeatedly and its
+   final close was never sent. Cause unknown. The adapter had lifted its login
+   limit after format; logins are now limited again.
+
+Facts about this panel: 512-byte blocks, 242 per part; both erases name area
+type 87.
+
+The gateway now runs a copy of its own sketch that also accepts `BAUD 55556` and
+`BAUD 57601`; the previous flash was saved first (kept outside git, as it holds
+the key). The adapter's `--transfer-rates 57601` selects the accurate speed.
+`--resume-erased` (a stand-in answers InField's login steps) was written during
+the incident and **was not needed or proven on the panel**.
+
+Afterwards the start handshake alone (no login) showed the Panel ID unchanged,
+not a factory 0000.
+
+Not yet verified: alarm functions, wireless devices, settings and codes on the
+new firmware, and PAI.
 
 ## Go / no-go before a real attempt
 

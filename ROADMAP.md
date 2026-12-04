@@ -189,6 +189,9 @@ This is a custom BLE client gateway, not an ESPHome Bluetooth proxy.
 - [x] Repeat with the adapter's 10 s block wait.
 - [x] Read-only live run through the upgrade adapter (owner approval): real
       panel login and flag read; the first write refused; nothing written.
+- [x] Live upgrade of the real panel: 7.16.000 / RF 3.50.030 read back.
+- [ ] After the upgrade: alarm functions, wireless devices, settings, codes and
+      PAI; find out why InField's closing login was rejected.
 - [ ] Go / no-go list in `docs/infield-upgrade-adapter.md`; owner approval
       before any use on the panel.
 - [ ] A recovery plan agreed before any upgrade traffic reaches the panel.

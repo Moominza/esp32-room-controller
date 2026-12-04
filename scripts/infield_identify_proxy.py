@@ -457,13 +457,17 @@ class GatewayBaud:
     # 0=9600, 3=57600 and 4=115200 observed in InField display/traffic.
     # 1/2 remain provisional until corroborated; no firmware writes.
     RATES = {0: 9600, 1: 19200, 2: 38400, 3: 57600, 4: 115200}
+    # Only on a gateway rebuilt to allow them: on a 16 MHz Leonardo they are sent
+    # as 55556 and 57143, where "57600" is really 58824.
+    TRIAL_RATES = (55556, 57601)
 
     def __init__(self, host: str, key_file: Path, admin_port: int = 10002):
         self.host, self.key_file, self.admin_port = host, key_file, admin_port
         self.restoration_needed = False
 
     def command(self, command: str) -> str:
-        if command != "STATUS" and command not in {f"BAUD {r}" for r in self.RATES.values()}:
+        if command != "STATUS" and command not in {
+                f"BAUD {r}" for r in (*self.RATES.values(), *self.TRIAL_RATES)}:
             raise ValueError("Disallowed management command")
         key = self.key_file.read_bytes().strip()
         with socket.create_connection((self.host, self.admin_port), timeout=3) as management:

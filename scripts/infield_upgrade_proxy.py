@@ -26,6 +26,7 @@ import socket
 import threading
 import time
 
+import infield_fake_gateway as stand_in
 import infield_identify_proxy as protocol
 
 FLAG_ADDRESS = 0x0e2a  # Block InField modifies to enter programming.
@@ -307,6 +308,38 @@ class Adapter:
         self.next_index = 0
         self.accepted_index = None
         self.blocks = 0
+        self.local = None  # Stand-in for an erased panel's application; see resume().
+        self.rate_now = 9600
+        self.transfer_rates = []  # Gateway speeds to try for blocks; empty: InField's.
+        self.transfer_try = 0
+        self.transfer_locked = False
+
+    def resume(self, current_rate):
+        """Carry on after an erase that was interrupted.
+
+        An erased panel cannot answer InField's login steps, so a stand-in
+        answers every application frame here and none of them reaches the panel.
+        Bootloader frames go to the real panel. InField must be given the
+        made-up Panel ID 1020.
+        """
+        self.local = stand_in.FakePanel()
+        self.local.set_panel_id("1A2A")
+        self.allow_enter = self.allow_format = self.formatted = True
+        self.rate_now = current_rate
+
+    def recover(self):
+        """The panel is already erased and InField talks to its bootloader.
+
+        Nothing is left to protect by refusing: retry limits other than logins are
+        lifted and a format may arrive without the entry write.
+        """
+        self.recovery = self.allow_enter = self.allow_format = self.formatted = True
+
+    def local_answer(self, conn, payload):
+        reply = self.local.answer(payload, self.rate_now)
+        if payload[:1] not in (b"r", b"P"):
+            say(f"Connection {conn.number}: 0x{payload[0]:02x} answered here; not sent to the panel")
+        return reply
 
     # Panel application frames -------------------------------------------------
 
@@ -335,7 +368,8 @@ class Adapter:
 
     def spend(self, name):
         if self.budgets[name] <= 0:
-            if not self.formatted:
+            # Logins stay limited: repeated rejected codes may lock the panel.
+            if name == "login" or not self.formatted:
                 raise Refused(f"{name} limit reached")
             say(f"{name} limit passed; allowed because the panel has been formatted")
         self.budgets[name] -= 1  # Before I/O: a lost reply never adds an attempt.
@@ -442,7 +476,7 @@ class Adapter:
             raise Refused("close outside an upgrade")
         say("Sending close (0x70)")
         try:
-            reply = self.link.exchange(payload, lambda p: p[0] >> 4 == 7 and p != payload, 3)
+            reply = self.link.exchange(payload, lambda p: p[0] >> 4 == 7, 3)
         except TimeoutError:
             say("No reply to close")
             return None
@@ -455,6 +489,10 @@ class Adapter:
         command = boot_command(payload)
         if command is None:
             raise Refused("malformed bootloader frame")
+        if (self.local is not None or (self.recovery and self.formatted)) and self.upgrading is None:
+            self.upgrading, self.writes = conn, 1
+            if command != 0x30:  # InField is continuing a part already erased.
+                self.part_formatted = True
         if self.upgrading is not conn or not self.writes:
             raise Refused("bootloader command before entering programming")
         if command == 0x30:
@@ -479,8 +517,20 @@ class Adapter:
         timeout = max(timeout_hint, self.block_wait) if block else max(timeout_hint, self.block_wait, 3)
         if block and self.blocks == 0:
             say(f"InField asks for a {timeout_hint:.1f} s wait on each block; waiting up to {timeout:.1f} s")
+        probing = self.transfer_rates and self.rate_now == 57600 and command in (0x11, 0x31, 0x32)
+        if probing:
+            speed = self.transfer_rates[self.transfer_try % len(self.transfer_rates)]
+            self.link.set_rate(speed)
+            if not self.transfer_locked:
+                say(f"Trying this block with the gateway at {speed}")
         started = time.monotonic()
         reply = self.link.boot_exchange(payload, timeout)
+        if probing and block:
+            if reply is not None and not self.transfer_locked:
+                self.transfer_locked = True
+                say(f"*** The panel answered a block with the gateway at {speed}; keeping that speed ***")
+            elif reply is None and not self.transfer_locked:
+                self.transfer_try += 1  # The next resend tries the next speed.
         elapsed = time.monotonic() - started
         if block and (reply is None or elapsed > SLOW_BLOCK_SECONDS):
             say(f"Block index {index}: {'no reply' if reply is None else 'slow reply'} after {elapsed:.1f} s")
@@ -501,6 +551,7 @@ class Adapter:
         if not (self.identity_ok or self.formatted or self.recovery):
             raise Refused("panel identity does not match the expected versions")
         say("*** FORMAT: point of no return. Do not close InField, this window or the PC. ***")
+        say(f"Format is for area type {payload[15]}")
         self.formatted = True  # Before I/O: a lost reply does not mean nothing happened.
         self.part_formatted, self.next_index, self.accepted_index = True, 0, None
         reply = self.link.boot_exchange(payload, max(timeout_hint, self.block_wait, 3))
@@ -512,6 +563,8 @@ class Adapter:
     # IP module ------------------------------------------------------------
 
     def serial(self, conn, payload, timeout_hint):
+        if self.local is not None and payload and payload[0] != 0xa5:
+            return self.local_answer(conn, payload)
         if self.upgrading not in (None, conn):
             # Only cached status reads may be answered beside an upgrade.
             if payload[:1] == b"\x50" and payload != FLAG_READ:
@@ -540,9 +593,11 @@ class Adapter:
                 raise Refused("unsupported speed negotiation loop")
             selector = 4
         if selector not in RATE_SELECTORS or (selector == PATCHED_57600_SELECTOR
-                                              and not self.part_formatted):
+                                              and not (self.part_formatted or self.local
+                                                       or (self.recovery and self.formatted))):
             raise Refused(f"speed selector 0x{selector:02x}")
         self.link.set_rate(RATE_SELECTORS[selector])
+        self.rate_now = RATE_SELECTORS[selector]
         return bytes([selector])
 
     def message(self, conn, header, payload):
@@ -589,7 +644,8 @@ class Adapter:
                 self.next_index, self.accepted_index = 0, None
                 self.budgets = dict(BUDGETS)  # A retry is deliberate, by the owner.
                 try:
-                    self.link.set_rate(9600)
+                    if self.local is None:
+                        self.link.set_rate(9600)
                 except (OSError, EOFError, ValueError):
                     say("Could not restore the gateway to 9600")
             if self.controller is conn:
@@ -721,7 +777,13 @@ def main():
                         help="Forward format and everything after it. ERASES THE PANEL")
     parser.add_argument("--recovery", action="store_true",
                         help="Retry on a panel that no longer identifies with the expected versions")
+    parser.add_argument("--transfer-rates", default="",
+                        help="Comma-separated gateway speeds to try in turn for unanswered blocks")
+    parser.add_argument("--resume-erased", action="store_true",
+                        help="Panel already erased: answer login steps here, forward only firmware commands")
     args = parser.parse_args()
+    if args.resume_erased:
+        args.allow_enter = args.allow_format = True
     if args.allow_format and not args.allow_enter:
         parser.error("--allow-format needs --allow-enter")
     if args.recovery and not args.allow_format:
@@ -731,10 +793,24 @@ def main():
         parser.error("Key length must be 4-32; lifetime 1-3600 seconds")
     controller = protocol.GatewayBaud(args.gateway, args.gateway_key_file, args.gateway_admin_port)
     link = GatewayLink(args.gateway, args.gateway_port, controller, args.immediate_acks)
-    link.preflight()
+    if args.resume_erased:  # The gateway may still be at the transfer speed.
+        status = link.checked_status()
+        if status.get("PAI connected") != "0":
+            raise OSError("Another client holds the gateway; stop PAI / Home Assistant first")
+    else:
+        status = link.preflight()
     adapter = Adapter(link, allow_enter=args.allow_enter, allow_format=args.allow_format,
                       expect_app=args.expect_app, expect_boot=args.expect_boot,
                       recovery=args.recovery)
+    adapter.transfer_rates = [int(r) for r in args.transfer_rates.split(",") if r]
+    allowed = (*protocol.GatewayBaud.RATES.values(), *protocol.GatewayBaud.TRIAL_RATES)
+    if any(r not in allowed for r in adapter.transfer_rates):
+        parser.error("Unsupported transfer rate")
+    if args.resume_erased:
+        link.set_rate(9600)  # As a fresh IP module connection would find it.
+        adapter.resume(9600)
+    elif args.recovery:
+        adapter.recover()
     interrupts = []
 
     def interrupt(*_):
@@ -745,7 +821,9 @@ def main():
         adapter.stopped.set()
     signal.signal(signal.SIGINT, interrupt)
     keep_awake()
-    mode = ("FULL UPGRADE: format will be forwarded" if args.allow_format else
+    mode = ("RESUME AFTER ERASE: only firmware commands reach the panel" if args.resume_erased else
+            "RECOVERY of an erased panel: InField talks to the real bootloader" if args.recovery else
+            "FULL UPGRADE: format will be forwarded" if args.allow_format else
             "enter programming only; format blocked" if args.allow_enter else
             "no writes")
     with socket.socket() as server:

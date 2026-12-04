@@ -13,6 +13,9 @@ Versions follow [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- Real MG5050 upgraded to 7.16.000 / RF 3.50.030 through the adapter and the
+  Leonardo gateway at 57143 baud. Alarm functions are not yet verified.
+- Upgrade adapter `--recovery` for an erased panel and `--transfer-rates`.
 - Read-only live run of the upgrade adapter on the real panel: InField logged in
   and read the flag block; the first write was refused. Nothing was written.
 - `scripts/check_panel_id.py`: checks a hidden-typed Panel ID against the

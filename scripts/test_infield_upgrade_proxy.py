@@ -240,7 +240,7 @@ class UpgradeAdapterTests(unittest.TestCase):
         worker = self.client()
         worker.enter()
         worker.prepare_part()
-        self.adapter.budgets.update(start=0, login=0)
+        self.adapter.budgets.update(start=0)
         self.assertEqual(worker.serial(block(5))[4], 0)
         # A size the fake panel does not use is still a well-formed block.
         self.assertEqual(upgrade.boot_command(boot(0x11, 135, bytes(130))), 0x11)
@@ -254,6 +254,73 @@ class UpgradeAdapterTests(unittest.TestCase):
         login[-1] = sum(login[:-1]) % 256
         worker.serial(bytes(login))
         self.assertNotIn("REFUSED", self.output.getvalue())
+
+    def test_resume_answers_login_here_and_forwards_only_firmware(self):
+        self.build()
+        self.gateway.baud = 57600
+        self.adapter.resume(57600)
+        self.panel.silent_application = True
+        worker = self.client()
+        worker.speed(3)
+        self.assertEqual(worker.serial(block(0))[4], 0)  # Carrying on mid-part.
+        self.assertEqual(worker.serial(EXIT), bytes(1))
+        worker.speed(0)
+        worker.serial(protocol.IDENTIFY)
+        passport = worker.serial(START)
+        login = bytearray(passport)
+        login[:4] = bytes(4)
+        login[-1] = sum(login[:-1]) % 256
+        worker.serial(bytes(login))
+        worker.serial(upgrade.FLAG_READ)
+        worker.serial(WRITE)
+        worker.serial(upgrade.CLOSE_FRAME)
+        worker.prepare_part()
+        self.assertEqual(worker.serial(block(0))[4], 0)
+        self.assertEqual({first for first, _, _ in self.panel.received}, {0xa5})
+        self.assertNotIn("REFUSED", self.output.getvalue())
+
+    def test_recovery_accepts_format_without_the_entry_write(self):
+        self.build()
+        self.adapter.recover()
+        worker = self.client()
+        worker.speed(0)
+        worker.serial(protocol.IDENTIFY)
+        worker.prepare_part()
+        self.assertEqual(worker.serial(block(0))[4], 0)
+        self.assertNotIn(0x60, self.commands())
+        self.assertNotIn("REFUSED", self.output.getvalue())
+
+    def test_unanswered_blocks_walk_through_the_transfer_speeds(self):
+        self.build()
+        self.adapter.recover()
+        self.adapter.transfer_rates = [9600, 57600]
+        worker = self.client()
+        worker.speed(0)
+        worker.serial(protocol.IDENTIFY)
+        worker.prepare_part()
+        worker.send(4, 0, block(0))  # At 9600 the fake panel hears nothing.
+        with self.assertRaises(TimeoutError):
+            protocol.read_message(worker.socket, worker.key, idle=2)
+        self.assertEqual(worker.serial(block(0))[4], 0)
+        self.assertEqual(worker.serial(block(1))[4], 0)
+        self.assertEqual(self.gateway.baud, 57600)
+        self.assertIn("keeping that speed", self.output.getvalue())
+
+    def test_logins_stay_limited_after_format(self):
+        self.full()
+        worker = self.client()
+        worker.enter()
+        worker.prepare_part()
+        worker.serial(EXIT)
+        worker.speed(0)
+        passport = worker.serial(START)
+        self.adapter.budgets.update(login=0)
+        login = bytearray(passport)
+        login[:4] = bytes(4)
+        login[12], login[33] = 0x19, 2
+        login[-1] = sum(login[:-1]) % 256
+        worker.unanswered(4, 0, bytes(login))
+        self.assertIn("login limit reached", self.output.getvalue())
 
     def test_a_silent_panel_gets_no_invented_reply_and_no_resend(self):
         self.full()
