@@ -46,6 +46,9 @@ IDENTIFICATION_LIMIT = 64
 WRITE_LIMIT = 2  # Per upgrade attempt: entering, and possibly leaving.
 BLOCK_LIMIT = 20000
 SLOW_BLOCK_SECONDS = 0.8
+# InField asks for 2 s per block but, in rehearsal, only resent about 30 s later.
+# A late reply delivered is safer than a block the panel receives twice.
+BLOCK_WAIT_SECONDS = 10.0
 CONNECTION_LIMIT = 4
 BLOCK_LOG_INTERVAL = 100
 SETTLE_SECONDS = 0.05  # After the gateway reports the bytes as written.
@@ -281,6 +284,7 @@ class Adapter:
         self.allow_enter, self.allow_format = allow_enter, allow_format
         self.expect_app, self.expect_boot = expect_app, expect_boot
         self.recovery = recovery
+        self.block_wait = BLOCK_WAIT_SECONDS
         self.lock = threading.RLock()
         self.stopped = threading.Event()
         self.budgets = dict(BUDGETS)
@@ -459,9 +463,9 @@ class Adapter:
                 raise Refused(f"block index {index} out of order, expected {self.next_index}")
             if self.blocks >= BLOCK_LIMIT:
                 raise Refused("block limit")
-        timeout = timeout_hint if block else max(timeout_hint, 3)
+        timeout = max(timeout_hint, self.block_wait if block else 3)
         if block and self.blocks == 0:
-            say(f"InField asks for a {timeout:.1f} s wait on each block")
+            say(f"InField asks for a {timeout_hint:.1f} s wait on each block; waiting up to {timeout:.1f} s")
         started = time.monotonic()
         reply = self.link.boot_exchange(payload, timeout)
         elapsed = time.monotonic() - started

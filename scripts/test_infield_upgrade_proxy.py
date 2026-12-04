@@ -123,6 +123,7 @@ class UpgradeAdapterTests(unittest.TestCase):
         self.link = upgrade.GatewayLink("127.0.0.1", self.gateway.data_port, controller)
         self.addCleanup(self.link.close)
         self.adapter = upgrade.Adapter(self.link, **options)
+        self.adapter.block_wait = 1.0  # Keep silent-panel tests short.
 
     def full(self, **options):
         self.build(allow_enter=True, allow_format=True, **options)
@@ -240,6 +241,16 @@ class UpgradeAdapterTests(unittest.TestCase):
         self.assertEqual(self.panel.blocks, 1)
         self.panel.silent.clear()
         self.assertEqual(worker.serial(block(0))[4], 0)
+
+    def test_a_late_block_reply_is_delivered_without_a_resend(self):
+        self.full()
+        self.adapter.block_wait = 4.0
+        worker = self.client()
+        worker.enter()
+        worker.prepare_part()
+        self.panel.stalls = {1: 2.5}  # Longer than the wait InField asks for.
+        self.assertEqual(worker.serial(block(0))[4], 0)
+        self.assertEqual((self.panel.blocks, self.adapter.blocks), (1, 1))
 
     def test_a_lost_upgrade_connection_is_reported_and_allows_a_retry(self):
         self.full()

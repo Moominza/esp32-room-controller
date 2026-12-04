@@ -57,6 +57,9 @@ Versions follow [Semantic Versioning](https://semver.org/).
   all 1968 blocks intact, three delayed 1.2 to 2.1 s. No bytes lost in either.
   The adapter now logs InField's block wait and slow replies; the fake gateway
   gained `--stall` to delay block replies.
+- Delay rehearsal with real InField and the fake gateway: it completed, resending
+  each of three blocks whose replies exceeded its 2 s wait, after about 30 s.
+  The adapter now waits up to 10 s for a block reply; not yet rehearsed.
 
 - Live: with the connection held, real InField logged in to the panel and read
   status for about 34 s (102 reads), then disconnected; the adapter released the

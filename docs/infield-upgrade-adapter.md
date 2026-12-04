@@ -95,6 +95,19 @@ Where the delay arises (network or gateway) is not known. How InField and the
 adapter cope with a late block reply has not yet been rehearsed. The loopback
 says nothing about the panel's own timing or replies.
 
+### Delayed block replies (real InField, adapter, fake gateway and panel)
+
+InField asks for a 2.0 s wait on each block. With the adapter then waiting only
+that long, the fake panel held back four replies: the 1.5 s one passed through;
+after those held 2.5, 4 and 6 s InField went quiet for about 30 s, then sent the
+block again and carried on. It ended with "Transfer completed successfully!":
+968 blocks accepted, 971 received by the fake panel. Whether the real bootloader
+accepts a block twice is unknown.
+
+The adapter now waits up to 10 s for a block reply, so a delay of the size seen
+on the gateway should not cause a resend. That InField accepts a reply later
+than the 2 s it asked for has not yet been rehearsed.
+
 ## Go / no-go before a real attempt
 
 Format is treated as the point of no return (inferred from its name and place in
@@ -105,7 +118,9 @@ recovered. The owner has said a 307USB can be arranged by the end of December
 - [ ] Rehearsal with real InField ends in "Transfer completed successfully!".
 - [x] Gateway carry test of full-size frames at 57600, panel disconnected: no
       bytes lost; occasional delays up to 2.1 s (see above).
-- [ ] Rehearsal with delayed block replies (`--stall` on the fake gateway).
+- [x] Rehearsal with delayed block replies (`--stall` on the fake gateway).
+- [ ] Repeat it with the 10 s block wait: late replies accepted, one longer than
+      10 s still recovered.
 - [x] Gateway speed change 9600 / 57600 / 9600 on the real Leonardo.
 - [ ] Home Assistant / PAI stopped; no USB serial monitor on the gateway.
 - [ ] Panel configuration saved and installer code at hand.
