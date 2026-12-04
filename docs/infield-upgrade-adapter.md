@@ -193,8 +193,13 @@ not a factory 0000. A later run with writing disabled: real InField logged in
 with the owner's existing codes and showed 7.16.000 / RF 3.50.030, status OK.
 The cause of the rejected closing login is still unknown.
 
+PAI was then restarted. Its log (supplied by the owner) shows it reading the
+panel as MG5050 with firmware 7.16, with status replies in about 0.08 s and one
+discarded byte (checksum mismatch) in the excerpt. The panel clock read about
+nine hours behind. Arming or disarming through PAI was not exercised.
+
 Not yet verified: alarm functions, wireless devices, settings and codes on the
-new firmware, and PAI.
+new firmware.
 
 ## Go / no-go before a real attempt
 

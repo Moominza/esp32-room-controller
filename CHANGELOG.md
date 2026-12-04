@@ -4,6 +4,11 @@ Versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Verified
+
+- PAI connects to the upgraded panel and reads status as firmware 7.16 (owner's
+  log). Arming and disarming through it were not exercised.
+
 ### Fixed
 
 - Upgrade adapter: InField writes the whole 0x0E2A block back, so only bytes 4..6
