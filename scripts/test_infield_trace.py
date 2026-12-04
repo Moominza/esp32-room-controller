@@ -6,6 +6,15 @@ import unittest
 import infield_trace as trace
 
 
+class ReadyReportTest(unittest.TestCase):
+    def test_ready_report_for_every_probe_is_kept(self):
+        agent = trace.AGENT.read_text(encoding="utf-8")
+        names = re.findall(r"\{ name: '([^']+)'", agent)
+        self.assertGreater(len(names), 16)
+        ready = {"status": "ready", "installed": names, "expected": len(names)}
+        self.assertEqual(trace.sanitise(ready), ready)
+
+
 class TraceTests(unittest.TestCase):
     def test_hashes_are_full_sha256(self):
         for digest in trace.HASHES.values():

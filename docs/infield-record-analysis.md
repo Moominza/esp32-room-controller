@@ -632,6 +632,20 @@ only; none of this is confirmed at run time.
 starting 0x70, zero data. It is a guess. Two tracer probes record whether either
 DLL serializer runs.
 
+Result of one traced run with `--answer-close` (simulator only):
+
+- The monitoring connection had already ended at the simulator's 900 s session
+  limit (InField reported EC 82 then), so only the upgrade connections were live.
+- Same F0 repeat on the first attempt; retry 32 s later.
+- Retry: login, read 0x0E2A, 0x60, 0x70. After the guessed 0x70 reply InField
+  did not resend 0x70, so it apparently took the reply. It then sent nothing
+  further in the traced time, with the TCP connection still open.
+- Neither DLL probe (0x628D84, 0x6E6270) fired: that library code is not what
+  sends this 0x70, and the static reading above does not explain this path.
+
+Unknown: what InField waits for next, and whether the dead monitoring
+connection affected it.
+
 ### Longer held session (simulator, no tracer)
 
 With the simulator-only limits raised to 4,000 reads and 4,500 messages (the

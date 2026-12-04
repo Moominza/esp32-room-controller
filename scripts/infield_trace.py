@@ -24,6 +24,8 @@ HASHES = {
 ALLOWED_FIELDS = ("probe", "phase", "result", "callers", "sequence", "thread", "ms",
                   "status", "installed", "expected", "reason",
                   "opcode", "length", "message", "code")
+# Call chains are capped at 16; the ready report names every installed probe.
+LIST_LIMITS = {"callers": 16, "installed": 64}
 
 
 def hash_matches(actual, expected):
@@ -52,7 +54,7 @@ def sanitise(payload):
             clean[key] = value
         elif isinstance(value, str) and len(value) <= 64:
             clean[key] = value
-        elif (isinstance(value, list) and len(value) <= 16
+        elif (isinstance(value, list) and len(value) <= LIST_LIMITS.get(key, 0)
               and all(isinstance(item, str) and len(item) <= 64 for item in value)):
             clean[key] = value
         else:

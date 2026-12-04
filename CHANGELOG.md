@@ -19,6 +19,9 @@ Versions follow [Semantic Versioning](https://semver.org/).
   on "Connecting". Upgrade mapping stopped there.
 - Resumed offline: simulator `--answer-close` sends a guessed class-7 reply to
   0x70, and two tracer probes watch the library code that builds that frame.
+  One run: InField stopped repeating 0x70 but sent nothing further; neither
+  library probe fired.
+- Tracer keeps its ready report with more than 16 probes.
 
 - Live: with the connection held, real InField logged in to the panel and read
   status for about 34 s (102 reads), then disconnected; the adapter released the
