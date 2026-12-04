@@ -29,6 +29,7 @@ Versions follow [Semantic Versioning](https://semver.org/).
   (command 0x60) and closes (0x70). Added probes for its step results.
 - Simulator run: first stage reported success, then InField ended the task
   without entering any area to format or program.
+- Added probes for InField's part/area choice and a simulator `--rf-version`.
 
 - Live: with the connection held, real InField logged in to the panel and read
   status for about 34 s (102 reads), then disconnected; the adapter released the

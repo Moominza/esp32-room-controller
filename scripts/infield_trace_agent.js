@@ -38,6 +38,22 @@ const PROBES = [
     bytes: 'ff25eceec8008bc0', entry: true,
     fields: c => ({ step: upgradeStep(c.ecx) }),
     only: f => f.step !== null },
+  // Why a part or area is or is not upgraded: indexes, counts and flags only.
+  { name: 'exe.select_callback', module: EXE, va: 0xA72038,
+    bytes: 'ff9620010000',
+    fields: c => ({ step: codeLocation(c.esi.add(0x120).readPointer()) || 'outside' }) },
+  { name: 'exe.part_choice', module: EXE, va: 0xA720F1,
+    bytes: '88901c040000',
+    fields: c => ({ index: c.ebx.toInt32(), value: c.edx.toUInt32() & 0xff }) },
+  { name: 'exe.part_loop', module: EXE, va: 0xA73038,
+    bytes: '3b58087d11',
+    fields: c => ({ index: c.ebx.toInt32(), value: c.eax.add(8).readS32() }) },
+  { name: 'exe.area_loop', module: EXE, va: 0xA73018,
+    bytes: '8b40083b45f4',
+    fields: c => ({ index: c.ebx.toInt32(), value: c.eax.add(8).readS32() }) },
+  { name: 'exe.area_skip', module: EXE, va: 0xA7257D,
+    bytes: '80781c000f85',
+    fields: c => ({ index: c.ebp.sub(12).readS32(), value: c.eax.add(0x1c).readU8() }) },
   // Virtual methods of InField's IP connection class. Callers only, no data:
   // whoever calls these on the upgrade connection is the upgrade code.
   { name: 'exe.ip_open', module: EXE, va: 0x8762B4,

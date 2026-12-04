@@ -25,6 +25,14 @@ class UpgradeStepTest(unittest.TestCase):
         self.assertIsNone(trace.sanitise({"probe": "x", "step": "a" * 65}))
 
 
+class DecisionFieldTest(unittest.TestCase):
+    def test_index_and_value_are_kept_and_shown(self):
+        event = trace.sanitise({"probe": "exe.part_choice", "phase": "hit",
+                                "index": 1, "value": 0})
+        self.assertEqual((event["index"], event["value"]), (1, 0))
+        self.assertIn("index=1 value=0", trace.describe(event))
+
+
 class TraceTests(unittest.TestCase):
     def test_hashes_are_full_sha256(self):
         for digest in trace.HASHES.values():

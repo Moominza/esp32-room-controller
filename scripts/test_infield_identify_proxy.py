@@ -332,6 +332,15 @@ class ProxyTests(unittest.TestCase):
                 self.assertEqual((len(reply), reply[0]), (37, 0x70))
                 self.assertEqual(sum(reply[:-1]) % 256, reply[-1])
 
+    def test_simulated_second_processor_version_can_be_chosen(self):
+        self.assertEqual(simulation.cpu_fixture()[9:12], bytes([1, 2, 3]))
+        reply = simulation.cpu_fixture("3.21.001")
+        self.assertEqual(reply[9:12], bytes([3, 21, 1]))
+        self.assertEqual(sum(reply[:-1]) % 256, reply[-1])
+        for bad in ("3.21", "3.21.x", "3.21.999"):
+            with self.assertRaises(ValueError):
+                simulation.version_bytes(bad)
+
     def test_session_note_reports_timing_only(self):
         with patch.object(proxy.time, "monotonic", return_value=12.5):
             note = proxy.session_note(2, "closed", 10.0)

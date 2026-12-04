@@ -128,10 +128,19 @@ class SimulatedBaud:
         return True
 
 
-def cpu_fixture():
+def version_bytes(text):
+    """"3.21.001" as the three version bytes of an identification reply."""
+    parts = text.split(".")
+    if len(parts) != 3 or not all(p.isdigit() and int(p) < 256 for p in parts):
+        raise ValueError("Version must look like 3.21.001")
+    return bytes(int(p) for p in parts)
+
+
+def cpu_fixture(version="1.02.003"):
+    """Second-processor identification; the default is deliberately fictional."""
     identification, _, _ = fixtures()
     response = bytearray(identification[:-1])
-    response[9:12] = bytes([1, 2, 3])  # Deliberately different fictional CPU version.
+    response[9:12] = version_bytes(version)
     return packet(response)
 
 
@@ -147,7 +156,7 @@ def record_fixture(mode):
 
 @contextlib.contextmanager
 def backend(record_mode="blocked", explore_reads=False, ack_writes=False,
-            answer_close=False):
+            answer_close=False, rf_version="1.02.003"):
     """Replace all panel I/O once; yield a function serving one connection.
 
     The fictional UART is shared, so parallel connections are possible, as
@@ -156,6 +165,7 @@ def backend(record_mode="blocked", explore_reads=False, ack_writes=False,
     if record_mode not in ("blocked", "status0-empty", "status2-empty"):
         raise ValueError("Unknown simulation mode")
     identification, passport, login_reply = fixtures()
+    cpu_reply = cpu_fixture(rf_version)
     session = threading.local()  # One connection per thread.
     baud = SimulatedBaud()
     strict_read = protocol.canonical_status_read
@@ -174,7 +184,7 @@ def backend(record_mode="blocked", explore_reads=False, ack_writes=False,
             raise ValueError("Simulation rejected non-canonical identification")
         if baud.selector != 0:
             raise TimeoutError("Synthetic silence outside observed 9600 rate")
-        return cpu_fixture() if query == protocol.IDENTIFY_VARIANT_ONE else identification
+        return cpu_reply if query == protocol.IDENTIFY_VARIANT_ONE else identification
     def read_reply(host, port, query, **kwargs):
         if protocol.canonical_status_read(query, allow_inventory_zero=True) != query:
             raise ValueError("Simulation rejected non-read")
@@ -251,6 +261,8 @@ def main():
                              "and hold the connection open on a following 0x70")
     parser.add_argument("--answer-close", action="store_true",
                         help="With --ack-writes, answer the following 0x70 with a guessed reply")
+    parser.add_argument("--rf-version", default="1.02.003", type=str,
+                        help="Version the simulated second processor reports")
     args = parser.parse_args()
     if args.answer_close and not args.ack_writes:
         parser.error("--answer-close needs --ack-writes")
@@ -260,7 +272,7 @@ def main():
     expiry = time.monotonic() + args.lifetime
     print(f"SIMULATION ONLY listening on {args.bind}:{args.port}; no alarm backend; mode={args.record_mode}; hold_after_record={args.hold_after_record}", flush=True)
     with socket.socket() as server, backend(args.record_mode, args.explore_reads, args.ack_writes,
-                                         args.answer_close) as serve:
+                                         args.answer_close, args.rf_version) as serve:
         server.bind((args.bind, args.port))
         server.listen(4)
         server.settimeout(1)

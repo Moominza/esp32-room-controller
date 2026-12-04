@@ -700,6 +700,18 @@ flagged for work (field +0x41C). Why is unknown; the simulated panel's invented
 versions and zero-filled block are candidates. The screen's final state was not
 yet reported.
 
+The upgrade screen stayed on "Connecting" after the task ended (owner's
+screenshot).
+
+Offline: after SelectPart, InField's task asks each processor entry of the
+selected product whether it is to be upgraded (stored at part field +0x41C) and
+only then walks its areas. The deciding code is behind a run-time callback.
+New probes record the callback address, each part's choice, the part and area
+counts and each area's skip flag. `--rf-version` lets the simulator report a
+second-processor version; the simulated main version already matched the real
+panel, and the boot version is not simulated. So invented versions are only one
+possible cause. All 34 probes install.
+
 ### Longer held session (simulator, no tracer)
 
 With the simulator-only limits raised to 4,000 reads and 4,500 messages (the
