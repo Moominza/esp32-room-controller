@@ -34,6 +34,8 @@ Versions follow [Semantic Versioning](https://semver.org/).
   firmware data for the simulated panel. Fixed the simulated version encoding.
 - Added probes for InField's firmware file lookup. Run: it searched with a zero
   version and found no file. Simulator `--boot-version` added.
+- Simulator run with the bootloader version: InField passed Validate and sent
+  bootloader command 0xA5 to format; blocked, ending in Error Code 4.
 
 - Live: with the connection held, real InField logged in to the panel and read
   status for about 34 s (102 reads), then disconnected; the adapter released the

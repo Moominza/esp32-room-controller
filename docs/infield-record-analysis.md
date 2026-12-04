@@ -743,6 +743,26 @@ the simulator's product, main version and zero serial as InField displays them.
 `--boot-version` now fills those bytes. Whether InField's zero version is this
 field is an inference until a run shows the arguments change.
 
+Run with `--boot-version 2.06.002` (simulator only): **InField reached
+formatting.**
+
+| Stage | Result |
+| --- | --- |
+| Part choice | part 0 not chosen; parts 1 and 2 chosen |
+| EnterProgramming | Success |
+| Part 1 lookup, area type 1, versions 2,6,2 | firmware data found, 1 section |
+| EnterProg | Success |
+| Validate | Success |
+| Format | sent a 17-byte serial command 0xA5, blocked by the simulator |
+| Format | Timeout after 60 s; task ended, Error Code 4 |
+
+So the zero version was the bootloader field. InField's strings call 0xA5 a
+bootloader protocol command; on a real panel this stage is expected to erase
+firmware (inferred from its name, not verified). Nothing was erased or written:
+there is no panel behind the simulator, and the live adapter forwards neither
+0x60, 0x70 nor 0xA5. The lookup probe printed the first characters of the
+firmware data as `????`; it now reports only whether data was found.
+
 ### Longer held session (simulator, no tracer)
 
 With the simulator-only limits raised to 4,000 reads and 4,500 messages (the

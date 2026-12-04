@@ -38,7 +38,7 @@ const PROBES = [
     bytes: 'ff25eceec8008bc0', entry: true,
     fields: c => ({ step: upgradeStep(c.ecx) }),
     only: f => f.step !== null },
-  // Firmware file lookup: area type and version numbers in, file name out.
+  // Firmware data lookup: area type and version numbers in, found or not out.
   { name: 'exe.fw_lookup', module: EXE, va: 0xA703E8,
     bytes: '558bec515356884dff8bd88b7508', entry: true,
     fields: c => ({ step: 'type=' + (c.edx.toUInt32() & 0xff) + ' args=' +
@@ -46,7 +46,8 @@ const PROBES = [
         o => c.esp.add(o).readU8())).join(',') }) },
   { name: 'exe.fw_found', module: EXE, va: 0xA726D7,
     bytes: '83beb402000000',
-    fields: c => ({ step: fileName(c.esi.add(0x2b4).readPointer()) }) },
+    // The field holds firmware data, so only whether it exists is reported.
+    fields: c => ({ value: c.esi.add(0x2b4).readPointer().isNull() ? 0 : 1 }) },
   { name: 'exe.fw_sections', module: EXE, va: 0xA72FEF,
     bytes: '8b40203b45f0',
     fields: c => ({ value: c.eax.add(0x20).readS32() }) },
@@ -131,12 +132,6 @@ function upgradeStep(pointer) {
     return pointer.add(STEP_PREFIX.length * 2).readUtf16String()
       .replace(/^[ -]+/, '').replace(/[^ -~]/g, '?').slice(0, 64);
   } catch (e) { return null; }
-}
-
-// A firmware file name chosen by InField; '(none)' when it found nothing.
-function fileName(pointer) {
-  if (pointer.isNull()) return '(none)';
-  return pointer.readUtf16String().replace(/[^ -~]/g, '?').slice(-64);
 }
 
 function hex(buffer) {
