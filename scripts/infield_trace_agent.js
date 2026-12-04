@@ -19,6 +19,22 @@ const PROBES = [
     bytes: '558bec83c4f05356578bf18bda8945fc', entry: true, leave: true },
   { name: 'dll.record_checksum_result', module: DLL, va: 0x627E10,
     bytes: '817e4801040082751b', field: 0x48 },
+  // Virtual methods of InField's IP connection class. Callers only, no data:
+  // whoever calls these on the upgrade connection is the upgrade code.
+  { name: 'exe.ip_open', module: EXE, va: 0x8762B4,
+    bytes: '558bec6a006a0053568bf033c055686b', entry: true },
+  { name: 'exe.ip_close', module: EXE, va: 0x8771CC,
+    bytes: '558bec538bd8c7830801000007000000', entry: true },
+  { name: 'exe.ip_call_876cd8', module: EXE, va: 0x876CD8,
+    bytes: '558bec83c4dc5333d28955e08955dc89', entry: true },
+  { name: 'exe.ip_call_8768fc', module: EXE, va: 0x8768FC,
+    bytes: '558bec515356894dfc8bf08b5d0cc786', entry: true },
+  { name: 'exe.ip_call_8769e8', module: EXE, va: 0x8769E8,
+    bytes: '558bec83c4f8535657894dfc8bf28bd8', entry: true },
+  { name: 'exe.ip_tx_raw', module: EXE, va: 0x876EC0,
+    bytes: '558bec83c4f453568955fc8bf0b3038b', entry: true },
+  { name: 'exe.ip_call_87da10', module: EXE, va: 0x87DA10,
+    bytes: '558bec83c4f05356578bf833db66c745', entry: true },
   // Two serializers that build a 70 00 05 frame; shows whether either runs.
   { name: 'dll.terminate_70_a', module: DLL, va: 0x628D84,
     bytes: '558bec5153568bf18bd8b80200008185', entry: true, leave: true },

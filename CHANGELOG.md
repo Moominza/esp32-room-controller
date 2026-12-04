@@ -23,6 +23,8 @@ Versions follow [Semantic Versioning](https://semver.org/).
   library probe fired.
 - Tracer keeps its ready report with more than 16 probes.
 - Repeat with monitoring alive: same silence after the answered 0x70.
+- Tracer records callers of InField's IP connection methods, to find the code
+  that drives the upgrade.
 
 - Live: with the connection held, real InField logged in to the panel and read
   status for about 34 s (102 reads), then disconnected; the adapter released the

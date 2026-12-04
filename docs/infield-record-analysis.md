@@ -652,6 +652,15 @@ for over two minutes, both connections stayed open, monitoring kept polling, and
 the tracer saw no error code and neither library probe. So the expired monitor
 was not why the previous run went quiet. What InField waits for is unknown.
 
+### Offline: finding the code that drives the upgrade
+
+The network thread only forwards a buffer (field +0x10C, sent from 0x0087C750).
+Code on another thread must use the connection class's virtual methods to fill
+it. The tracer now records callers of seven of them (open 0x008762B4, close
+0x008771CC, 0x00876CD8, 0x008768FC, 0x008769E8, TxRaw 0x00876EC0, 0x0087DA10);
+no data is read. All 24 probes installed on a running InField. Which of them the
+upgrade uses is not yet known.
+
 ### Longer held session (simulator, no tracer)
 
 With the simulator-only limits raised to 4,000 reads and 4,500 messages (the
