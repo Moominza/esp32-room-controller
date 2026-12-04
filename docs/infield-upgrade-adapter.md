@@ -105,8 +105,12 @@ block again and carried on. It ended with "Transfer completed successfully!":
 accepts a block twice is unknown.
 
 The adapter now waits up to 10 s for a block reply, so a delay of the size seen
-on the gateway should not cause a resend. That InField accepts a reply later
-than the 2 s it asked for has not yet been rehearsed.
+on the gateway should not cause a resend.
+
+Second rehearsal with that wait: replies held 2.5, 4 and 6 s were accepted and
+InField carried straight on. One held 12 s was given up after 10 s, resent and
+accepted. "Transfer completed successfully!", 968 blocks accepted, 969 received
+by the fake panel.
 
 ## Go / no-go before a real attempt
 
@@ -119,7 +123,7 @@ recovered. The owner has said a 307USB can be arranged by the end of December
 - [x] Gateway carry test of full-size frames at 57600, panel disconnected: no
       bytes lost; occasional delays up to 2.1 s (see above).
 - [x] Rehearsal with delayed block replies (`--stall` on the fake gateway).
-- [ ] Repeat it with the 10 s block wait: late replies accepted, one longer than
+- [x] Repeat it with the 10 s block wait: late replies accepted, one longer than
       10 s still recovered.
 - [x] Gateway speed change 9600 / 57600 / 9600 on the real Leonardo.
 - [ ] Home Assistant / PAI stopped; no USB serial monitor on the gateway.

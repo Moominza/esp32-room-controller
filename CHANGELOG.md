@@ -59,7 +59,10 @@ Versions follow [Semantic Versioning](https://semver.org/).
   gained `--stall` to delay block replies.
 - Delay rehearsal with real InField and the fake gateway: it completed, resending
   each of three blocks whose replies exceeded its 2 s wait, after about 30 s.
-  The adapter now waits up to 10 s for a block reply; not yet rehearsed.
+  The adapter now waits up to 10 s for a block reply.
+- Second delay rehearsal: real InField accepted replies held 2.5 to 6 s without
+  a resend, recovered from a 12 s one with a single resend, and reported
+  success. Fake gateway and panel only.
 
 - Live: with the connection held, real InField logged in to the panel and read
   status for about 34 s (102 reads), then disconnected; the adapter released the
