@@ -189,7 +189,9 @@ the key). The adapter's `--transfer-rates 57601` selects the accurate speed.
 the incident and **was not needed or proven on the panel**.
 
 Afterwards the start handshake alone (no login) showed the Panel ID unchanged,
-not a factory 0000.
+not a factory 0000. A later run with writing disabled: real InField logged in
+with the owner's existing codes and showed 7.16.000 / RF 3.50.030, status OK.
+The cause of the rejected closing login is still unknown.
 
 Not yet verified: alarm functions, wireless devices, settings and codes on the
 new firmware, and PAI.
