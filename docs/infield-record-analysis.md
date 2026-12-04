@@ -598,7 +598,7 @@ Next run, with the 0x70 left unanswered (simulator only):
   0x0E2A, 0x60 to 0x0E2A.
 - InField sent 0x70 with bytes 1..3 = 00 05 00. PAI's close-connection frame
   starts 70 00 05.
-- With no reply it sent the same header again, three times in about 70 s as of
+- With no reply it sent the same header again, four times in under two minutes as of
   the last reading (spacing estimated from the monitoring polls, about 30 s).
   No other command arrived and the screen stayed on "Connecting".
 
