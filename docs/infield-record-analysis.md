@@ -646,6 +646,12 @@ Result of one traced run with `--answer-close` (simulator only):
 Unknown: what InField waits for next, and whether the dead monitoring
 connection affected it.
 
+Repeat with a live monitoring connection (simulator only, traced): same path.
+After the guessed 0x70 reply InField sent nothing more on the upgrade connection
+for over two minutes, both connections stayed open, monitoring kept polling, and
+the tracer saw no error code and neither library probe. So the expired monitor
+was not why the previous run went quiet. What InField waits for is unknown.
+
 ### Longer held session (simulator, no tracer)
 
 With the simulator-only limits raised to 4,000 reads and 4,500 messages (the

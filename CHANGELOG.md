@@ -22,6 +22,7 @@ Versions follow [Semantic Versioning](https://semver.org/).
   One run: InField stopped repeating 0x70 but sent nothing further; neither
   library probe fired.
 - Tracer keeps its ready report with more than 16 probes.
+- Repeat with monitoring alive: same silence after the answered 0x70.
 
 - Live: with the connection held, real InField logged in to the panel and read
   status for about 34 s (102 reads), then disconnected; the adapter released the
