@@ -29,6 +29,14 @@ class FakePanel:
         self.silent = set()  # Bootloader commands to leave unanswered, for tests.
         self.stalls = {}  # Block number -> seconds to hold back its reply.
 
+    def set_panel_id(self, text):
+        panel_id = bytes.fromhex(text)
+        if len(panel_id) != 2:
+            raise ValueError("A Panel ID is 4 hexadecimal characters")
+        passport = bytearray(self.passport[:36])
+        passport[8:10] = panel_id
+        self.passport = simulation.packet(passport)
+
     def frames(self, buffer):
         """Consume and return the complete frames in a bytearray."""
         while buffer:
@@ -218,8 +226,12 @@ def main():
     parser.add_argument("--lifetime", type=int, default=3600)
     parser.add_argument("--stall", action="append", default=[], metavar="BLOCK:SECONDS",
                         help="Hold back one block reply, as the real gateway path sometimes does")
+    parser.add_argument("--panel-id", metavar="HEX",
+                        help="Made-up Panel ID the fake panel reports, such as 1A2A. Never a real one")
     args = parser.parse_args()
     panel = FakePanel()
+    if args.panel_id:
+        panel.set_panel_id(args.panel_id)
     panel.stalls = {int(block): float(seconds) for block, seconds in
                     (item.split(":") for item in args.stall)}
     gateway = FakeGateway(args.gateway_key_file.read_bytes().strip(), panel,

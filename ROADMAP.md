@@ -187,7 +187,8 @@ This is a custom BLE client gateway, not an ESPHome Bluetooth proxy.
       panel: no bytes lost; occasional block delays up to 2.1 s.
 - [x] Rehearse real InField with delayed block replies.
 - [x] Repeat with the adapter's 10 s block wait.
-- [ ] Read-only live run through the upgrade adapter (owner approval).
+- [x] Read-only live run through the upgrade adapter (owner approval): real
+      panel login and flag read; the first write refused; nothing written.
 - [ ] Go / no-go list in `docs/infield-upgrade-adapter.md`; owner approval
       before any use on the panel.
 - [ ] A recovery plan agreed before any upgrade traffic reaches the panel.

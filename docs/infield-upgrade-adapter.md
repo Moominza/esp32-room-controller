@@ -1,8 +1,9 @@
 # InField upgrade adapter
 
 `scripts/infield_upgrade_proxy.py` carries Paradox InField 5.6.75 to one MG5050
-panel through the Leonardo gateway (original firmware 0.4.0). **It has never
-been run against the panel.** The read-only adapter is unchanged in behaviour.
+panel through the Leonardo gateway (original firmware 0.4.0). **On the real
+panel it has been run only without the write options.** The separate read-only
+adapter is unchanged in behaviour.
 
 ## What has been shown, and with what
 
@@ -11,6 +12,7 @@ been run against the panel.** The read-only adapter is unchanged in behaviour.
 | InField completes its whole upgrade task over this protocol | Real InField against the simulator |
 | The adapter carries the sequence, speed changes included | Automated tests against a fake gateway and panel |
 | Real InField through this adapter, upgrade task to its end | One rehearsal against the fake gateway and panel |
+| Identification, panel login and the flag block read on the real panel through this adapter | One read-only live run with real InField |
 | The real panel accepts any write or bootloader command | Unknown |
 | Real bootloader reply format and block size | Unknown; the simulator guessed them |
 | The Leonardo carries full-size blocks at 57600 on its UART pins | Jumper loopback on the real board: no bytes lost, some delays over 1 s |
@@ -111,6 +113,25 @@ Second rehearsal with that wait: replies held 2.5, 4 and 6 s were accepted and
 InField carried straight on. One held 12 s was given up after 10 s, resent and
 accepted. "Transfer completed successfully!", 968 blocks accepted, 969 received
 by the fake panel.
+
+## Read-only live run (real panel, no write options)
+
+InField's speed scan (57600, 115200, back to 9600), panel login, then after
+Start Upgrade a second login and the flag block read (reply class 5). The write
+at 0x0E2A was refused by the adapter. The adapter was stopped seconds later and
+InField then showed Error 82 (lost connection); in the same run against the fake
+panel it showed Error 3. Nothing was written. Afterwards the gateway was at
+9600 with no write errors.
+
+### Panel ID and Error 44
+
+Earlier live runs ended in InField's Error 44 (Invalid Panel ID) before any
+login was sent. `scripts/check_panel_id.py` (identification and start handshake
+only) showed that the panel reports the digit 0 of the Panel ID as hexadecimal A.
+InField's code replaces 0 with A when its Panel ID prompt is accepted, and with
+a made-up ID containing zeros real InField logged in to the fake panel
+(`infield_fake_gateway.py --panel-id`). The following live run logged in. Why
+the earlier runs got Error 44 is not established.
 
 ## Go / no-go before a real attempt
 

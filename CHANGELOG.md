@@ -6,6 +6,11 @@ Versions follow [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- Read-only live run of the upgrade adapter on the real panel: InField logged in
+  and read the flag block; the first write was refused. Nothing was written.
+- `scripts/check_panel_id.py`: checks a hidden-typed Panel ID against the
+  panel's start reply without logging in; reports a 0/A difference.
+- Fake gateway `--panel-id` for a made-up Panel ID.
 - Simulator serves parallel connections and can explore other block reads, to
   map InField's upgrade start. Reached the upgrade connection's login and a read
   at 0x0E2A. No panel involved; upgrading is not implemented.
