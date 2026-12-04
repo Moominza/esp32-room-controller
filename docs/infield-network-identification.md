@@ -1,5 +1,8 @@
 # InField network identification experiment
 
+> Chronological research notes. Some conclusions here were later overturned.
+> For the working method see the [upgrade guide](mg5050-upgrade-guide.md).
+
 Date: 2026-12-02. Identification only; NOT an upgrade implementation.
 
 ## Current checkpoint: device row observed; InField crash unresolved

@@ -1,4 +1,18 @@
-# ESP32 Room Controller
+# ESP32 Room Controller and Paradox MG5050 tools
+
+This repository holds two related pieces of work:
+
+1. **[Upgrading a Paradox MG5050 over a network serial gateway](docs/mg5050-upgrade-guide.md)**:
+   InField, a PC-side adapter and an Arduino Leonardo ETH. Done once, on one
+   panel (7.01.012 to 7.16.000). **It erases the panel's firmware; read the
+   warnings first.**
+2. **The ESP32 room controller** described below.
+
+Not affiliated with or endorsed by Paradox; product names belong to their
+owners. No Paradox software or firmware is included. Licensed under the
+[MIT licence](LICENSE), without warranty.
+
+## ESP32 room controller
 
 Firmware that turns an ESP32 into a local presence-sensor gateway with its own
 web dashboard. Home Assistant (MQTT) integration is planned and not yet built.
@@ -108,6 +122,9 @@ See [docs/WIRING.md](docs/WIRING.md). Pins are set in
 - [Hardware bring-up](docs/HARDWARE_BRINGUP.md)
 - [Testing](docs/TESTING.md)
 - [Communication reliability](docs/RELIABILITY.md)
+- [MG5050 firmware upgrade guide](docs/mg5050-upgrade-guide.md)
+- [InField upgrade adapter and incident log](docs/infield-upgrade-adapter.md)
+- [Gateway firmware used for the upgrade](gateway-upgrade/README.md)
 - [Paradox integration research](docs/paradox-integration.md)
 - [Independent Paradox engineering review and gateway architecture](docs/paradox-independent-review.md)
 - [Leonardo Ethernet gateway: USB build and diagnostics](gateway/README.md)

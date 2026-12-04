@@ -1,9 +1,11 @@
 # InField upgrade adapter
 
 `scripts/infield_upgrade_proxy.py` carries Paradox InField 5.6.75 to one MG5050
-panel through the Leonardo gateway (original firmware 0.4.0). **On the real
-panel it has been run only without the write options.** The separate read-only
-adapter is unchanged in behaviour.
+panel through the Leonardo gateway (original firmware 0.4.0, see
+[`gateway-upgrade/`](../gateway-upgrade/README.md)). It upgraded the real panel
+on 4 December 2026. To repeat it, start with the
+[upgrade guide](mg5050-upgrade-guide.md). Sections below are in the order the
+work happened, so earlier ones describe what was unknown at the time.
 
 ## What has been shown, and with what
 
@@ -13,8 +15,8 @@ adapter is unchanged in behaviour.
 | The adapter carries the sequence, speed changes included | Automated tests against a fake gateway and panel |
 | Real InField through this adapter, upgrade task to its end | One rehearsal against the fake gateway and panel |
 | Identification, panel login and the flag block read on the real panel through this adapter | One read-only live run with real InField |
-| The real panel accepts any write or bootloader command | Unknown |
-| Real bootloader reply format and block size | Unknown; the simulator guessed them |
+| The real panel accepts the entry write and bootloader commands | Live upgrade |
+| Real bootloader reply format and block size | Live upgrade: 6-byte block replies, 512-byte blocks |
 | The Leonardo carries full-size blocks at 57600 on its UART pins | Jumper loopback on the real board: no bytes lost, some delays over 1 s |
 
 ## Levels
@@ -201,7 +203,7 @@ nine hours behind. Arming or disarming through PAI was not exercised.
 Not yet verified: alarm functions, wireless devices, settings and codes on the
 new firmware.
 
-## Go / no-go before a real attempt
+## Go / no-go list used before the attempt
 
 Format is treated as the point of no return (inferred from its name and place in
 the sequence). If anything fails after it, assume the alarm does not work until

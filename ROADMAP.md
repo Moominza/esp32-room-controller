@@ -191,9 +191,13 @@ This is a custom BLE client gateway, not an ESPHome Bluetooth proxy.
       panel login and flag read; the first write refused; nothing written.
 - [x] Live upgrade of the real panel: 7.16.000 / RF 3.50.030 read back.
 - [x] After the upgrade: PAI connects and reads status on 7.16.
-- [ ] After the upgrade: alarm functions, wireless devices, settings, codes,
-      panel clock and BabyWare; find out why InField's closing login was
-      rejected.
+- [x] After the upgrade: BabyWare connects through PAI; owner reports the
+      programming intact.
+- [x] Publish the upgrade method: guide, gateway firmware, licence.
+- [ ] After the upgrade: alarm functions in a test period agreed with the
+      control room, wireless devices, panel clock; then an alarm initiated from
+      Home Assistant. Find out why InField's closing login was rejected.
+- [ ] Document the panel-to-Leonardo wiring and signal levels.
 - [ ] Go / no-go list in `docs/infield-upgrade-adapter.md`; owner approval
       before any use on the panel.
 - [ ] A recovery plan agreed before any upgrade traffic reaches the panel.

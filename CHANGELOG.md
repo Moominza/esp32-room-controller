@@ -4,8 +4,15 @@ Versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+
+- Upgrade guide, the key-free copy of the gateway firmware used for the upgrade
+  (`gateway-upgrade/`), and an MIT licence.
+
 ### Verified
 
+- BabyWare 5.6.68 connects through PAI after the upgrade; the owner reports the
+  programming intact.
 - PAI connects to the upgraded panel and reads status as firmware 7.16 (owner's
   log). Arming and disarming through it were not exercised.
 

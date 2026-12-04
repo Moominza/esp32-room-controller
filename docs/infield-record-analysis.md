@@ -1,5 +1,8 @@
 # InField EC-82 offline analysis
 
+> Chronological research notes. Some conclusions here were later overturned.
+> For the working method see the [upgrade guide](mg5050-upgrade-guide.md).
+
 Date: 2026-12-03; runtime tracing added 2026-12-04.
 
 Current status: tracing InField against the simulator shows that it accepts the

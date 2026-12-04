@@ -34,12 +34,15 @@ jobs:
           pip install -r scripts/requirements-infield.txt
           python scripts/test_infield_identify_proxy.py
           python scripts/test_infield_trace.py
+          python scripts/test_infield_upgrade_proxy.py
 
       - name: Build firmware
         run: pio run -e esp32s3 -e esp32dev
 
       - name: Build Leonardo Ethernet gateway
-        run: pio run -d gateway -e leonardo
+        run: |
+          pio run -d gateway -e leonardo
+          pio run -d gateway-upgrade -e leonardo
 
       - uses: actions/upload-artifact@v4
         with:

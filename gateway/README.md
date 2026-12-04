@@ -1,5 +1,8 @@
 # Leonardo Ethernet gateway 0.5.2
 
+> **Not for the panel upgrade.** This image cannot change speed. The upgrade
+> used [`gateway-upgrade/`](../gateway-upgrade/README.md).
+
 USB-updated transparent bridge, separate from the ESP32 radar firmware.
 This is a diagnostics milestone, not a detector-zone serial API or central
 room aggregation implementation. No alarm outputs, panel programming commands,
