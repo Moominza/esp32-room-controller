@@ -83,6 +83,26 @@ class FakePanel:
         return None
 
 
+class LoopbackPanel:
+    """Pins 0 and 1 linked: everything sent comes straight back."""
+    blocks = 0
+
+    def __init__(self, damage_every=0):
+        self.damage_every, self.chunks = damage_every, 0
+
+    def frames(self, buffer):
+        if buffer:
+            data = bytes(buffer)
+            buffer.clear()
+            yield data
+
+    def answer(self, data, rate):
+        self.chunks += 1
+        if self.damage_every and self.chunks % self.damage_every == 0:
+            return data[:-1] + bytes([data[-1] ^ 1])
+        return data
+
+
 class FakeGateway:
     def __init__(self, key, panel, bind="127.0.0.1", data_port=0, admin_port=0, log=False):
         self.key, self.panel, self.log = key, panel, log

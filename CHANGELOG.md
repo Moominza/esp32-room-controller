@@ -51,6 +51,7 @@ Versions follow [Semantic Versioning](https://semver.org/).
   `docs/infield-upgrade-adapter.md`.
 - Rehearsal: real InField ran its upgrade to the end through the adapter against
   the fake gateway (968 blocks). Nothing sent to the gateway or panel.
+- Added `scripts/gateway_loopback_test.py`, a jumper loopback carry test.
 
 - Live: with the connection held, real InField logged in to the panel and read
   status for about 34 s (102 reads), then disconnected; the adapter released the

@@ -7,6 +7,7 @@ import threading
 import unittest
 from pathlib import Path
 
+import gateway_loopback_test as loopback
 import infield_fake_gateway as fake
 import infield_identify_proxy as protocol
 import infield_upgrade_proxy as upgrade
@@ -267,6 +268,27 @@ class UpgradeAdapterTests(unittest.TestCase):
         login[-1] = sum(login[:-1]) % 256
         worker.refused(4, 0, bytes(login))
         self.assertTrue(self.adapter.stopped.is_set())
+
+    def loop(self, panel, rounds=((263, 5), (519, 3))):
+        self.gateway.panel = panel
+        self.build()
+        return loopback.run(self.link, rounds=rounds, timeout=0.5)
+
+    def test_loopback_carry_test_passes_and_restores_the_speed(self):
+        self.assertEqual(self.loop(fake.LoopbackPanel()), (8, 0))
+        self.assertEqual(self.gateway.baud, 9600)
+
+    def test_loopback_carry_test_counts_damaged_blocks(self):
+        total, failed = self.loop(fake.LoopbackPanel(damage_every=4), rounds=((263, 8),))
+        self.assertEqual(total, 8)
+        self.assertGreater(failed, 0)
+        self.assertEqual(self.gateway.baud, 9600)
+
+    def test_loopback_carry_test_stops_after_the_probe_without_a_jumper(self):
+        self.build()
+        with self.assertRaises(SystemExit):
+            loopback.run(self.link, timeout=0.5)
+        self.assertEqual(self.gateway.uart_tx, len(loopback.PROBE))
 
     def test_preflight_refuses_a_held_or_wrong_speed_gateway(self):
         self.build()

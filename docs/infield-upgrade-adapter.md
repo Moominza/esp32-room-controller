@@ -66,6 +66,18 @@ about 3 minutes after it opened. The only refused request was InField's repeated
 IP authentication on a short-lived probe connection, as in earlier simulator
 runs. The fake gateway has none of the Leonardo's serial timing or buffering.
 
+## Gateway carry test
+
+`scripts/gateway_loopback_test.py` with the panel wires removed and a jumper
+between Leonardo pins 0 and 1. It sends nothing more unless an 8-byte probe comes
+back, then two rounds of 484 blocks of 263 bytes and one of 100 blocks of 519
+bytes at 57600, changing speed between rounds, and restores 9600.
+
+```powershell
+python scripts/gateway_loopback_test.py --panel-disconnected `
+  --gateway-key-file secrets.gateway-management.secret
+```
+
 ## Go / no-go before a real attempt
 
 Format is treated as the point of no return (inferred from its name and place in
@@ -75,7 +87,7 @@ recovered. The owner has said a 307USB can be arranged by the end of December
 
 - [ ] Rehearsal with real InField ends in "Transfer completed successfully!".
 - [ ] Gateway carry test of full-size frames at 57600, panel disconnected.
-      **Skipped by the owner's decision (2026-12-04); not tested.**
+      First skipped, then taken up again by the owner (2026-12-04); not yet run.
 - [ ] Gateway speed change 9600 / 57600 / 9600 on the real Leonardo.
 - [ ] Home Assistant / PAI stopped; no USB serial monitor on the gateway.
 - [ ] Panel configuration saved and installer code at hand.
