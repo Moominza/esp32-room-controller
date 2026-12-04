@@ -6,6 +6,12 @@ Versions follow [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- Added simulator-only InField runtime tracing (`scripts/infield_trace.py`) and
+  a `--hold-after-record` simulator experiment. InField accepts the synthetic
+  record; EC 82 there came from the connection closing on FF. With it held,
+  InField logged in and polled until the simulator's 32-read limit. Live
+  adapter default unchanged; nothing verified on the panel.
+
 - Prepared an opt-in passive event quiet gate before the single inventory read:
   75 ms receive gap, 500 ms total and 256 byte caps; unexpected, partial or
   malformed traffic stops the attempt. No extra commands or retries. Host

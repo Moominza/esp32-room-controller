@@ -1,0 +1,243 @@
+/* Frida agent for SIMULATOR-ONLY InField tracing.
+ * Emits probe names, static code addresses and result codes. It never emits
+ * buffers, strings, register dumps or heap pointers. The only text it reads is
+ * UI text, to extract a three-digit-or-shorter "Error Code" number.
+ */
+'use strict';
+
+const PREFERRED_BASE = 0x400000;
+const EXE = 'InField.exe';
+const DLL = 'ParadoxNetwork.dll';
+const BLOCKED_PORTS = [10000, 10001, 10002];  // live adapter and gateway
+
+const PROBES = [
+  { name: 'dll.record_serializer', module: DLL, va: 0x627ABC,
+    bytes: '558bec83c4ec5356578bd98955fc8bf0', entry: true, leave: true },
+  { name: 'dll.record_dispatch', module: DLL, va: 0x627BF4,
+    bytes: '558bec83c4ec535657894df88bda8945fc', entry: true, leave: true },
+  { name: 'dll.record_upload_parser', module: DLL, va: 0x627DA0,
+    bytes: '558bec83c4f05356578bf18bda8945fc', entry: true, leave: true },
+  { name: 'dll.record_checksum_result', module: DLL, va: 0x627E10,
+    bytes: '817e4801040082751b', field: 0x48 },
+  { name: 'exe.mg_send', module: EXE, va: 0xAE5D1C,
+    bytes: '558bec83c4f053565733db', entry: true, frame: true },
+  { name: 'exe.mg_validate', module: EXE, va: 0xAE7304,
+    bytes: '558bec83c4f05356578bd9', entry: true, leave: true, low8: true,
+    frame: true },
+  { name: 'exe.tevo_record_result', module: EXE, va: 0xADF436,
+    bytes: '8b45fce81a14feff' },
+  // Result notifications that end in the "Error Code" dialogs.
+  { name: 'exe.post_message', module: EXE, va: 0xAF13C4,
+    bytes: '558bec5356578bf98bf28bd8', entry: true,
+    fields: c => ({ message: c.edx.toUInt32(), code: c.ecx.toUInt32() }),
+    only: f => f.message >= 0x5A0 && f.message <= 0x690 },
+  { name: 'exe.report_result_a', module: EXE, va: 0xAF29B0,
+    bytes: '558bec83c4f853568bf18bd8', entry: true,
+    fields: c => ({ code: c.ecx.toUInt32() }) },
+  { name: 'exe.report_result_b', module: EXE, va: 0xAF732C,
+    bytes: '558bec515356578bf98bf28b', entry: true,
+    fields: c => ({ code: c.edx.toUInt32() }) },
+  { name: 'exe.upload_record_result', module: EXE, va: 0xAEB004,
+    bytes: '558bec83c4f85356578bd985', entry: true, leave: true, low8: true,
+    frame: true },
+  { name: 'exe.not_responding_timer', module: EXE, va: 0xAE69D0,
+    bytes: '558bec6a005356578bf033c0', entry: true },
+  { name: 'exe.confirmation_timer', module: EXE, va: 0xAE683C,
+    bytes: '558bec5356578bd833c05568', entry: true },
+  // Winsock error number on its way to the communication-error dialog.
+  { name: 'exe.socket_error', module: EXE, va: 0xAADF92,
+    bytes: '8bd38b433cff5338', fields: c => ({ code: c.ecx.toUInt32() }) },
+  { name: 'exe.ui_result', module: EXE, va: 0xBF4634,
+    bytes: '558bec53568bf18bda', entry: true,
+    fields: c => ({ code: c.ecx.add(4).readU32() }) },
+];
+
+function hex(buffer) {
+  return Array.from(new Uint8Array(buffer),
+    b => ('0' + b.toString(16)).slice(-2)).join('');
+}
+
+// Translate a runtime address to "module!staticVA"; null outside InField code.
+function codeLocation(address) {
+  for (const name of [EXE, DLL]) {
+    const m = Process.findModuleByName(name);
+    if (m !== null && address.compare(m.base) >= 0 &&
+        address.compare(m.base.add(m.size)) < 0) {
+      const va = address.sub(m.base).toUInt32() + PREFERRED_BASE;
+      return name + '!' + ('00000000' + va.toString(16)).slice(-8).toUpperCase();
+    }
+  }
+  return null;
+}
+
+// Follow the saved-EBP chain; Delphi code normally keeps frame pointers.
+function callers(context, atEntry) {
+  const found = [];
+  const add = a => { const l = codeLocation(a); if (l !== null) found.push(l); };
+  try {
+    if (atEntry) add(context.esp.readPointer());
+    let frame = context.ebp;
+    for (let i = 0; i < 40 && !frame.isNull(); i++) {
+      add(frame.add(4).readPointer());
+      const next = frame.readPointer();
+      if (next.compare(frame) <= 0) break;
+      frame = next;
+    }
+  } catch (e) { /* end of readable chain */ }
+  return found.slice(0, 16);
+}
+
+let sequence = 0;
+const counts = {};
+function emit(event) {
+  const key = event.probe + ':' + event.phase;
+  counts[key] = (counts[key] || 0) + 1;
+  if (counts[key] > 200) return;  // bound a runaway probe
+  event.sequence = ++sequence;
+  event.thread = Process.getCurrentThreadId();
+  event.ms = Date.now();
+  send(event);
+}
+
+function installProbe(probe) {
+  const address = Process.getModuleByName(probe.module)
+    .base.add(probe.va - PREFERRED_BASE);
+  const actual = hex(address.readByteArray(probe.bytes.length / 2));
+  if (actual !== probe.bytes) {
+    send({ status: 'probe_rejected', probe: probe.name, reason: 'code bytes differ' });
+    return false;
+  }
+  const callbacks = {
+    onEnter() {
+      const event = { probe: probe.name, phase: probe.entry ? 'enter' : 'hit',
+                      callers: callers(this.context, !!probe.entry) };
+      try {
+        if (probe.frame) {
+          // Command byte and byte count only; the rest of the frame is unread.
+          event.opcode = this.context.edx.readU8();
+          event.length = this.context.ecx.toInt32() + 1;
+        }
+        if (probe.fields) {
+          const fields = probe.fields(this.context);
+          if (probe.only && !probe.only(fields)) return;
+          Object.assign(event, fields);
+        }
+      } catch (e) { event.reason = 'control field unreadable'; }
+      if (probe.field !== undefined) {
+        // One fixed control field: the checksum routine's result code.
+        event.result = this.context.esi.add(probe.field).readU32();
+      }
+      emit(event);
+    }
+  };
+  if (probe.leave) {
+    callbacks.onLeave = function (retval) {
+      const value = retval.toUInt32();
+      emit({ probe: probe.name, phase: 'leave',
+             result: probe.low8 ? value & 0xff : value });
+    };
+  }
+  // Frida needs a plain onEnter function for mid-instruction probes.
+  Interceptor.attach(address, probe.leave || probe.entry ?
+    callbacks : callbacks.onEnter);
+  return true;
+}
+
+function reportErrorText(api, text, context) {
+  if (text === null) return;
+  const match = /error\s*code\s*:?\s*(\d{1,3})(?!\d)/i.exec(text);
+  if (match === null) return;
+  const key = 'ui:' + match[1];
+  const now = Date.now();
+  if (now - (reportErrorText.last[key] || 0) < 5000) return;  // repaints
+  reportErrorText.last[key] = now;
+  emit({ probe: 'ui.error_code', phase: api, result: Number(match[1]),
+         callers: callers(context, true) });
+}
+reportErrorText.last = {};
+
+function hookText(module, name, textArgument, lengthArgument, wide) {
+  const target = Process.getModuleByName(module).findExportByName(name);
+  if (target === null) return;
+  Interceptor.attach(target, {
+    onEnter(args) {
+      const pointer = args[textArgument];
+      if (pointer.isNull()) return;
+      let length = lengthArgument === null ? -1 : args[lengthArgument].toInt32();
+      if (length > 1000) return;
+      try {
+        const text = wide ? pointer.readUtf16String(length)
+                          : (length < 0 ? pointer.readAnsiString()
+                                        : pointer.readAnsiString(length));
+        reportErrorText(name, text, this.context);
+      } catch (e) { /* unreadable text is ignored */ }
+    }
+  });
+}
+
+// Socket activity: sizes, the cleartext IP header's type and command bytes,
+// and which InField code asked. Payloads are never read.
+function watchSockets() {
+  const ws = Process.getModuleByName('ws2_32.dll');
+  Interceptor.attach(ws.getExportByName('send'), {
+    onEnter(args) {
+      const event = { probe: 'net.send', phase: 'enter', length: args[2].toInt32(),
+                      callers: callers(this.context, true) };
+      try {
+        if (event.length >= 16 && args[1].readU8() === 0xaa) {
+          event.message = args[1].add(3).readU8();
+          event.opcode = args[1].add(5).readU8();
+        }
+      } catch (e) { event.reason = 'control field unreadable'; }
+      emit(event);
+    }
+  });
+  Interceptor.attach(ws.getExportByName('recv'), {
+    onLeave(retval) {
+      emit({ probe: 'net.recv', phase: 'leave', length: retval.toInt32() });
+    }
+  });
+  for (const name of ['shutdown', 'closesocket']) {
+    Interceptor.attach(ws.getExportByName(name), {
+      onEnter() {
+        emit({ probe: 'net.' + name, phase: 'enter',
+               callers: callers(this.context, true) });
+      }
+    });
+  }
+}
+
+// Refuse any connection towards the live adapter or the gateway.
+function guardConnections() {
+  const ws = Process.getModuleByName('ws2_32.dll');
+  for (const name of ['connect', 'WSAConnect']) {
+    Interceptor.attach(ws.getExportByName(name), {
+      onEnter(args) {
+        const address = args[1];
+        if (address.isNull() || address.readU16() !== 2) return;
+        const port = (address.add(2).readU8() << 8) | address.add(3).readU8();
+        const blocked = BLOCKED_PORTS.indexOf(port) !== -1;
+        if (blocked) args[2] = ptr(0);  // invalid length makes the call fail
+        emit({ probe: 'net.connect', phase: blocked ? 'blocked' : 'allowed',
+               result: port });
+      }
+    });
+  }
+}
+
+function install() {
+  Process.getModuleByName('ws2_32.dll');
+  guardConnections();
+  watchSockets();
+  const installed = PROBES.filter(installProbe).map(p => p.name);
+  hookText('user32.dll', 'SetWindowTextW', 1, null, true);
+  hookText('user32.dll', 'SetWindowTextA', 1, null, false);
+  hookText('user32.dll', 'MessageBoxW', 1, null, true);
+  hookText('user32.dll', 'MessageBoxA', 1, null, false);
+  hookText('user32.dll', 'DrawTextW', 1, 2, true);
+  hookText('user32.dll', 'DrawTextA', 1, 2, false);
+  hookText('user32.dll', 'DrawTextExW', 1, 2, true);
+  send({ status: 'ready', installed: installed, expected: PROBES.length });
+}
+
+rpc.exports = { install: install };

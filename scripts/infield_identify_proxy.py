@@ -495,7 +495,8 @@ def _handle(connection: socket.socket, password: bytes, host: str, port: int,
            baud_controller=None, allow_start: bool = False, login_budget=None,
            canonical_login_mode: bool = False, status_reads: bool = False,
            inventory_budget=None, transport=None, record_budget=None, cpu_budget=None,
-           preserve_client_source=False, quiet_before_inventory=False) -> None:
+           preserve_client_source=False, quiet_before_inventory=False,
+           hold_after_record=False) -> None:
     transport_args = {"transport": transport} if transport is not None else {}
     key = password
     authenticated = False
@@ -509,6 +510,7 @@ def _handle(connection: socket.socket, password: bytes, host: str, port: int,
     panel_source = 2
     reads = 0
     record_returned_at = None
+    held = False
     deadline = time.monotonic() + 900
     for _ in range(256):
         if time.monotonic() >= deadline:
@@ -655,10 +657,17 @@ def _handle(connection: socket.socket, password: bytes, host: str, port: int,
         # response for a session not marked CLOSING is not compatible here.
         local = {0xf2: b"\x00", 0xf3: b"\x01" + bytes(16),
                  0xf4: b"\x01", 0xf8: b"\x01"}
+        if kind == 3 and command == 0xff and held:
+            print("EXPERIMENT: FF left unanswered; connection and session held", flush=True)
+            continue
         if kind == 3 and command in local:
             connection.sendall(encode(1, command, local[command], key,
                                      encrypted=encrypted, flags=0x38))
-            if command == 0xf4:
+            if command == 0xf4 and hold_after_record and record_returned_at is not None:
+                # Simulator experiment only (no command-line option here).
+                held = True
+                print("EXPERIMENT: F4 acknowledged; session held after record", flush=True)
+            elif command == 0xf4:
                 # Upload/download disconnect ends panel access even if the
                 # frontend TCP connection remains open. Never send a panel
                 # logout/reset or replenish one-use process budgets here.
@@ -718,12 +727,14 @@ def _handle(connection: socket.socket, password: bytes, host: str, port: int,
 def handle(connection, password, host, port, baud_controller=None, allow_start=False,
            login_budget=None, canonical_login_mode=False, status_reads=False,
            inventory_budget=None, persistent_panel=False, record_budget=None,
-           immediate_acks=False, cpu_budget=None, preserve_client_source=False, quiet_before_inventory=False):
+           immediate_acks=False, cpu_budget=None, preserve_client_source=False, quiet_before_inventory=False,
+           hold_after_record=False):
     transport = PanelSession(host, port, immediate_acks=immediate_acks) if persistent_panel else None
     try:
         return _handle(connection, password, host, port, baud_controller, allow_start,
                        login_budget, canonical_login_mode, status_reads, inventory_budget, transport,
-                       record_budget, cpu_budget, preserve_client_source, quiet_before_inventory)
+                       record_budget, cpu_budget, preserve_client_source, quiet_before_inventory,
+                       hold_after_record)
     finally:
         # Release raw stream before main() tries authenticated baud restoration.
         if transport is not None:

@@ -1,12 +1,13 @@
 # InField EC-82 offline analysis
 
-Date: 2026-12-03. No live panel operation was performed for this analysis.
+Date: 2026-12-03; runtime tracing added 2026-12-04.
 
-Current status: the experimental FF acknowledgement was withdrawn after actual
-InField reported EC 74 in its simulator test. FF is again blocked locally. The
-working F4 acknowledgement and immediate backend release are retained. EC 82
-remains unresolved. Batch 1 and the subsequent single quiet-gate trial are
-consumed; all diagnostic listeners are stopped.
+Current status: tracing InField against the simulator shows that it accepts the
+type-8 record reply, and that EC 82 in the simulator is caused by the adapter
+closing the TCP connection on FF. See the 2026-12-04 section at the end, which
+supersedes earlier readings of EC 82 as a record-validation failure. The live
+adapter's default behaviour is unchanged and no live trial has run since.
+All earlier approved batches remain consumed.
 
 ## Established observations
 
@@ -454,3 +455,50 @@ specific adapter defect, implement and regression-test that defect before
 opening a fresh, explicitly bounded live attempt. A genuine reference
 transaction is another valid source of evidence if hardware later becomes
 available; none is currently available here.
+
+## 2026-12-04: runtime trace and held-connection experiment (simulator only)
+
+All of this used actual InField 5.6.75 against `infield_simulated_panel.py`
+with fictional credentials and zero-filled data. No panel or gateway was used.
+
+`scripts/infield_trace.py` (Frida, pinned in
+`scripts/requirements-infield-trace.txt`) attaches to InField only after the
+binary hashes match. It records probe names, static code addresses, result
+codes, command bytes, lengths and Winsock error numbers. It captures no frames,
+credentials or record bodies, refuses to run beside a listener on port 10000,
+and makes InField connections to ports 10000-10002 fail.
+
+```powershell
+python scripts/infield_simulated_panel.py --key-file secrets.infield-proxy.secret --bind PC-ADDRESS --record-mode status2-empty
+python scripts/infield_trace.py
+```
+
+| Observation | Meaning |
+| --- | --- |
+| None of the four `ParadoxNetwork.dll` record probes fired | The DLL record parser analysed earlier is not on this path |
+| `TMG5KCommunicator.PrepareUploadRecord` builds C8; `ProcessUploadRecordResult` (00AEB004) returned 0 while bytes arrived, then 2 | The synthetic type-8 reply is accepted, status nibble 2 and count 0 included |
+| F4 about 250 ms and FF about 355 ms after the C8 request, then another 0x50 read on the same socket | InField goes on using the connection after F4/FF |
+| The adapter had closed on FF; a retry about 13 s after the C8 request failed with Winsock 10053 | `TNXBlockDevice.OnProcessStatus` to `TGen_Com.OnGenComPortError` raised result 0x30 |
+| Result 0x30 in window message 0x5AB selects the dialog number in 00BF4634 | 0x30 is shown as EC 82; 0x40 would be EC 83 |
+
+Experiment (`--hold-after-record`, simulator only, no live-adapter option):
+after the record reply, acknowledge F4 without releasing the session, leave FF
+unanswered and keep the connection. InField then sent block reads about every
+250 ms, each accepted, and the owner reported that it logged in. This continued
+for about 8 s until the simulator's own limit of 32 reads blocked the next one
+and closed the connection.
+
+Not established: what FF means or whether it expects a reply later; behaviour
+beyond about 8 s; anything on the live panel. Earlier live runs showed the same
+F4/FF order before EC 82, which makes the same cause likely, but no live run
+was traced. Firmware transfer remains unimplemented and untested.
+
+Stability: during tracing, Windows recorded one InField crash (09:33:19,
+exception 0xC0000409, unknown module) and one hang (09:40:02, during
+discovery). Neither cause is known; the tracer modifies the running process and
+is not ruled out. The experiment run itself was traced without either.
+
+Next gate: decide the live session bounds. Holding after F4 means continuous
+panel polling through an authenticated session, which needs a time limit, a
+read limit and the owner's approval before any live use. First extend the
+simulator run past the 32-read limit.

@@ -33,6 +33,7 @@ jobs:
         run: |
           pip install -r scripts/requirements-infield.txt
           python scripts/test_infield_identify_proxy.py
+          python scripts/test_infield_trace.py
 
       - name: Build firmware
         run: pio run -e esp32s3 -e esp32dev

@@ -159,6 +159,11 @@ This is a custom BLE client gateway, not an ESPHome Bluetooth proxy.
       review bridge buffering/session behavior before proposing further live work.
 - [ ] Establish active product handler and accepted reply contract before
       proposing another live login; EC 82 remains unresolved.
+- [x] Simulator-only runtime trace: InField accepts the synthetic record; EC 82
+      there follows the adapter closing on FF. With the connection held InField
+      logged in and polled ([evidence](docs/infield-record-analysis.md)).
+- [ ] Simulator: sustained polling past the 32-read limit.
+- [ ] Owner-approved bounds, then live confirmation of the held connection.
 - [ ] Establish record-response/product-error semantics offline; full InField
       compatibility remains open. Local FF remains blocked pending verification.
 - [ ] Establish error-74/status semantics; sustained InField stability and the

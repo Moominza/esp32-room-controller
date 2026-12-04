@@ -1,0 +1,2 @@
+# Optional host-only InField tracing against the simulator.
+frida==17.30.2

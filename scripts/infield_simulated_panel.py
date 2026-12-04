@@ -58,7 +58,7 @@ def record_fixture(mode):
     return packet(response)
 
 
-def run_session(connection, key, record_mode="blocked"):
+def run_session(connection, key, record_mode="blocked", hold_after_record=False):
     if record_mode not in ("blocked", "status0-empty", "status2-empty"):
         raise ValueError("Unknown simulation mode")
     identification, passport, login_reply = fixtures()
@@ -96,9 +96,9 @@ def run_session(connection, key, record_mode="blocked"):
                                              side_effect=RuntimeError("Simulation forbids backend connections")))
             protocol.handle(connection, key, "SIMULATION.invalid", 0, baud,
                             allow_start=True, login_budget=[1], canonical_login_mode=True,
-                            status_reads=True, inventory_budget=[1],
+                            status_reads=True, inventory_budget=[8 if hold_after_record else 1],
                             record_budget=[1] if record_mode != "blocked" else None,
-                            cpu_budget=[1])
+                            cpu_budget=[1], hold_after_record=hold_after_record)
     finally:
         for line in output.getvalue().splitlines():
             print("SIMULATION: " + line, flush=True)
@@ -113,13 +113,15 @@ def main():
                         help="Listener window in seconds, bounded to 1-3600")
     parser.add_argument("--record-mode", choices=("blocked", "status0-empty", "status2-empty"),
                         default="blocked", help="Synthetic controls only; both have fictional zero data")
+    parser.add_argument("--hold-after-record", action="store_true",
+                        help="Keep the session open through F4/FF after the record reply")
     args = parser.parse_args()
     key = args.key_file.read_bytes().strip()
     if not 4 <= len(key) <= 32 or not 1 <= args.lifetime <= 3600:
         parser.error("Key length must be 4-32; lifetime 1-3600 seconds")
     import time
     expiry = time.monotonic() + args.lifetime
-    print(f"SIMULATION ONLY listening on {args.bind}:{args.port}; no alarm backend; mode={args.record_mode}", flush=True)
+    print(f"SIMULATION ONLY listening on {args.bind}:{args.port}; no alarm backend; mode={args.record_mode}; hold_after_record={args.hold_after_record}", flush=True)
     with socket.socket() as server:
         server.bind((args.bind, args.port))
         server.listen(1)
@@ -135,7 +137,7 @@ def main():
                 if peer[0] not in ("127.0.0.1", args.bind):
                     continue
                 try:
-                    run_session(connection, key, args.record_mode)
+                    run_session(connection, key, args.record_mode, args.hold_after_record)
                 except (OSError, EOFError, ValueError) as error:
                     print(f"SIMULATION ended: {type(error).__name__}; no exception contents", flush=True)
 

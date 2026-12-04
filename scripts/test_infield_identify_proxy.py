@@ -136,6 +136,59 @@ class ProxyTests(unittest.TestCase):
             self.assertNotIn(key.decode(), output.getvalue())
             self.assertNotIn("WRONG SESSION", output.getvalue())
 
+    def test_hold_experiment_applies_only_after_a_record_reply(self):
+        # Without a returned record, F4 still releases and FF still closes.
+        def header(command):
+            result = bytearray(16)
+            result[3:6] = bytes([3, 1, command])
+            return result
+        connection, transport = Mock(), Mock()
+        messages = [(header(0xf0), b"demo"), (header(0xf4), b""), (header(0xff), bytes(16))]
+        output = io.StringIO()
+        with contextlib.redirect_stdout(output):
+            with patch.object(proxy, "read_message", side_effect=messages):
+                proxy._handle(connection, b"demo", "unused.invalid", 0,
+                              transport=transport, hold_after_record=True)
+        transport.close.assert_called_once_with()
+        self.assertIn("BLOCKED type=3 command=0xff", output.getvalue())
+
+    def test_hold_experiment_keeps_session_after_record(self):
+        def header(kind, command):
+            result = bytearray(16)
+            result[3:6] = bytes([kind, 1, command])
+            return result
+        passport_body = bytearray(36)
+        passport_body[4] = 65
+        passport = simulation.packet(passport_body)
+        query = bytearray(36)
+        query[:10] = bytes.fromhex("c80025030008000000f8")
+        record = simulation.packet(query)
+        incoming = [(header(3, 0xf0), b"demo"),
+                    (header(4, 0), proxy.IDENTIFY),
+                    (header(4, 0), simulation.packet(b"_ " + bytes(34))),
+                    (header(4, 0), passport),
+                    (header(4, 0), record),
+                    (header(3, 0xf4), b""), (header(3, 0xff), bytes(16)),
+                    (header(3, 0xf2), b"")]
+        connection = Mock()
+        output = io.StringIO()
+        with contextlib.ExitStack() as stack:
+            stack.enter_context(contextlib.redirect_stdout(output))
+            reader = stack.enter_context(patch.object(proxy, "read_message",
+                                                     side_effect=incoming + [EOFError()]))
+            stack.enter_context(patch.object(proxy, "panel_identification", return_value=proxy.IDENTIFY))
+            stack.enter_context(patch.object(proxy, "panel_start", return_value=passport))
+            stack.enter_context(patch.object(proxy, "panel_login", return_value=b"" + bytes(36)))
+            stack.enter_context(patch.object(proxy, "panel_record_upload",
+                                             return_value=simulation.record_fixture("status2-empty")))
+            with self.assertRaises(EOFError):
+                proxy._handle(connection, b"demo", "unused.invalid", 0, allow_start=True,
+                              login_budget=[1], canonical_login_mode=True,
+                              record_budget=[1], hold_after_record=True)
+        self.assertEqual(reader.call_count, len(incoming) + 1)
+        self.assertIn("FF left unanswered", output.getvalue())
+        self.assertNotIn("BLOCKED", output.getvalue())
+
     def test_record_transport_summary_counts_existing_buffer_without_io(self):
         transport = proxy.PanelSession("unused.invalid", 0)
         private = b"PRIVATE BUFFER CONTENT"
