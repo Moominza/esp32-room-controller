@@ -683,6 +683,23 @@ the upgrade thread had ended about 20 s after 0x70 with no further traffic; why
 is not yet known. New probes record each step's result and only the log lines
 beginning `TProduct.Execute_TaskBegin`. All 29 probes install.
 
+Step results from the next traced run (simulator only):
+
+| Stage | Result |
+| --- | --- |
+| Connect (first attempt) | retried after about 31 s |
+| SelectPart | Success |
+| Login, block read, 3-byte write, close | each returned success |
+| EnterProgramming | Success |
+| Then | `ExitProgramming`, `END` |
+
+No product area was entered: no EnterProg, Format or Programming line, and no
+further traffic. So InField finished the task after the first stage. Static
+reading shows the per-part loop is skipped when there is no part, or no part
+flagged for work (field +0x41C). Why is unknown; the simulated panel's invented
+versions and zero-filled block are candidates. The screen's final state was not
+yet reported.
+
 ### Longer held session (simulator, no tracer)
 
 With the simulator-only limits raised to 4,000 reads and 4,500 messages (the
