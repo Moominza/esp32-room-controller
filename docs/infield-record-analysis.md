@@ -588,7 +588,9 @@ Result of one run with `--ack-writes` (simulator only, no tracer):
   another connection, while the monitoring connection kept polling.
 
 This does not show whether 0x70 is InField's normal next step or its reaction to
-the guessed reply.
+the guessed reply. `--ack-writes` now logs bytes 1..3 of a 0x70 that follows a
+simulated write, sends no reply and keeps that connection open for up to 600 s
+of silence.
 
 ### Longer held session (simulator, no tracer)
 

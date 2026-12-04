@@ -19,6 +19,8 @@ import infield_identify_proxy as protocol
 HELD_READ_LIMIT = 4000
 HELD_MESSAGE_LIMIT = 4500
 SIMULATED_WRITE_LIMIT = 64  # per connection
+UNANSWERED_70_LIMIT = 8  # per connection
+UNANSWERED_70_IDLE = 600  # seconds the simulator then waits for InField
 
 
 def packet(data):
@@ -39,7 +41,8 @@ def acknowledging_reader(read, session):
     """Wrap the adapter's reader so the SIMULATOR answers 0x60 itself.
 
     Only after a block read on the same connection, which the adapter has by
-    then accepted. Logs the header and address fields, never the data.
+    then accepted. A 0x70 following such a write is left unanswered with the
+    connection kept open. Logs header fields only, never the data.
     """
     def reader(connection, key, **kwargs):
         while True:
@@ -48,6 +51,13 @@ def acknowledging_reader(read, session):
                       and sum(payload[:-1]) % 256 == payload[-1])
             if serial and payload[0] == 0x50:
                 session.after_read = True
+            if (serial and payload[0] == 0x70 and getattr(session, "writes", 0)
+                    and session.unanswered < UNANSWERED_70_LIMIT):
+                session.unanswered += 1
+                print(f"Simulated 0x70 number {session.unanswered}: header bytes 1..3="
+                      f"{payload[1:4].hex()}; no reply, connection kept open", flush=True)
+                kwargs["idle"] = UNANSWERED_70_IDLE
+                continue
             if not (serial and payload[0] == 0x60 and getattr(session, "after_read", False)
                     and session.writes < SIMULATED_WRITE_LIMIT):
                 return header, payload
@@ -167,7 +177,7 @@ def backend(record_mode="blocked", explore_reads=False, ack_writes=False):
             raise ValueError("Simulation rejected non-canonical record query")
         return record_fixture(record_mode)
     def serve(connection, key, hold_after_record=False):
-        session.after_read, session.writes = False, 0
+        session.after_read, session.writes, session.unanswered = False, 0, 0
         protocol.handle(connection, key, "SIMULATION.invalid", 0, baud,
                         allow_start=True, login_budget=[1], canonical_login_mode=True,
                         status_reads=True, inventory_budget=[8 if hold_after_record else 1],
@@ -225,7 +235,8 @@ def main():
     parser.add_argument("--explore-reads", action="store_true",
                         help="Answer any well-formed block read with fictional zeros and log its address")
     parser.add_argument("--ack-writes", action="store_true",
-                        help="After a block read, answer serial 0x60 with a guessed reply; store nothing")
+                        help="After a block read, answer 0x60 with a guessed reply (nothing stored) "
+                             "and hold the connection open on a following 0x70")
     args = parser.parse_args()
     key = args.key_file.read_bytes().strip()
     if not 4 <= len(key) <= 32 or not 1 <= args.lifetime <= 3600:

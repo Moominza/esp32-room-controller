@@ -276,6 +276,42 @@ class ProxyTests(unittest.TestCase):
             blocked = "0x61" if acknowledged else "0x60"
             self.assertIn("Blocked serial command byte: " + blocked, log)
 
+    def test_simulator_leaves_0x70_after_a_write_unanswered_and_waits(self):
+        def header(kind, command):
+            result = bytearray(16)
+            result[3:6] = bytes([kind, 1, command])
+            return result
+        def serial(start):
+            body = bytearray(36)
+            body[:len(start)] = start
+            return header(4, 0), simulation.packet(body)
+        read, write = serial(bytes.fromhex("50000e2a")), serial(b"`")
+        close = serial(bytes.fromhex("70000500deadbeef"))
+        end = (header(3, 0xf9), b"")
+        for messages, held in (([read, write, close, end], True), ([read, close], False)):
+            passport_body = bytearray(36)
+            passport_body[4] = 65
+            passport = simulation.packet(passport_body)
+            incoming = [(header(3, 0xf0), b"demo"), (header(4, 0), proxy.IDENTIFY),
+                        serial(b"_ "), (header(4, 0), passport)] + messages
+            output, client = io.StringIO(), Mock()
+            with contextlib.redirect_stdout(output):
+                with patch.object(proxy, "read_message", side_effect=incoming) as reader:
+                    with simulation.backend("blocked", True, True) as serve:
+                        with patch.object(proxy, "panel_start", return_value=passport):
+                            serve(client, b"demo")
+            log = output.getvalue()
+            self.assertEqual("header bytes 1..3=000500" in log, held)
+            self.assertNotIn("dead", log.lower())
+            # sign-in, identification, start, login, read, and the write if any
+            self.assertEqual(client.sendall.call_count, 6 if held else 5)
+            if held:
+                self.assertEqual(reader.call_args.kwargs["idle"],
+                                 simulation.UNANSWERED_70_IDLE)
+                self.assertIn("BLOCKED type=3 command=0xf9", log)
+            else:
+                self.assertIn("Blocked serial command byte: 0x70", log)
+
     def test_session_note_reports_timing_only(self):
         with patch.object(proxy.time, "monotonic", return_value=12.5):
             note = proxy.session_note(2, "closed", 10.0)

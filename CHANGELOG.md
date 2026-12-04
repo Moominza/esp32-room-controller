@@ -14,7 +14,7 @@ Versions follow [Semantic Versioning](https://semver.org/).
 - Simulator `--ack-writes`: logs the 0x60 address field (never data) and returns
   a guessed acknowledgement, to see what InField sends next. One run: 0x60 went
   to the just-read 0x0E2A, then InField sent 0x70 (blocked) and stayed on
-  "Connecting".
+  "Connecting". The simulator now leaves that 0x70 unanswered and waits.
 
 - Live: with the connection held, real InField logged in to the panel and read
   status for about 34 s (102 reads), then disconnected; the adapter released the
