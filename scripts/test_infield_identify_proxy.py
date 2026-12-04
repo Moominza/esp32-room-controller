@@ -206,6 +206,13 @@ class ProxyTests(unittest.TestCase):
         output.write(" line\ntwo\n")
         self.assertEqual(stream.getvalue(), "SIMULATION: one line\nSIMULATION: two\n")
 
+    def test_session_note_reports_timing_only(self):
+        with patch.object(proxy.time, "monotonic", return_value=12.5):
+            note = proxy.session_note(2, "closed", 10.0)
+        self.assertRegex(note, r"^\d\d:\d\d:\d\d connection 2 closed after 2500 ms$")
+        self.assertRegex(proxy.session_note(1, "accepted"),
+                         r"^\d\d:\d\d:\d\d connection 1 accepted$")
+
     def held_session(self, after, **limits):
         """Run a mocked session up to the record reply, then the given messages."""
         def header(kind, command):

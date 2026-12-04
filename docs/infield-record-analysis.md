@@ -503,6 +503,19 @@ panel polling through an authenticated session, which needs a time limit, a
 read limit and the owner's approval before any live use. First extend the
 simulator run past the 32-read limit.
 
+### First bounded live attempt: login not reached
+
+Discovery against the panel completed. InField then opened a second connection
+that closed without sending any request, and showed EC 82. The login budget was
+not used; the held-session code was not reached. Gateway read-back afterwards:
+0.4.0, UART 9600, PAI not connected, no write errors.
+
+InField had not been restarted since the 267 s simulator session and still held
+that session's socket (never closed after Disconnect). Leftover InField state is
+a suspect, not an established cause: connections were not timestamped. The
+adapter now logs accept and close times. Start live attempts with a freshly
+started InField.
+
 ### Longer held session (simulator, no tracer)
 
 With the simulator-only limits raised to 4,000 reads and 4,500 messages (the

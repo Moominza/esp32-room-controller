@@ -29,6 +29,13 @@ HOLD_FF_RELEASE = 3
 HOLD_MESSAGES = 400
 
 
+def session_note(number, event, started=None):
+    """Timing line for one frontend connection; no addresses or contents."""
+    stamp = time.strftime("%H:%M:%S")
+    elapsed = "" if started is None else f" after {round((time.monotonic() - started) * 1000)} ms"
+    return f"{stamp} connection {number} {event}{elapsed}"
+
+
 def transpose(data: bytes) -> bytes:
     return b"".join(data[offset + row:offset + 16:4]
                     for offset in range(0, len(data), 16) for row in range(4))
@@ -860,6 +867,8 @@ def main() -> None:
             except socket.timeout:
                 continue
             sessions += 1
+            accepted = time.monotonic()
+            print(session_note(sessions, "accepted"), flush=True)
             with connection:
                 if peer[0] not in ("127.0.0.1", args.bind):
                     print("Rejected non-local client", flush=True)
@@ -879,7 +888,7 @@ def main() -> None:
                     # failure after which another experiment could begin.
                     if controller is not None:
                         controller.restore()
-            print("Client connection closed", flush=True)
+            print(session_note(sessions, "closed", accepted), flush=True)
             if args.hold_after_record and login_budget == [0]:
                 print("Login session finished; held trial is single use", flush=True)
                 break
