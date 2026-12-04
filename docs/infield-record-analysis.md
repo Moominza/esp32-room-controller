@@ -548,8 +548,25 @@ Owner pressed Start Upgrade with
   "An error occured while connecting to product" (Error Code 3).
 
 `--explore-reads` (simulator only) answers any well-formed block read with
-fictional zeros and logs the address. No format or transfer command has been
-seen yet. Nothing here validates the firmware file or an upgrade.
+fictional zeros and logs the address.
+
+With 0x0E2A answered (simulator only), the upgrade connection went through
+identification, StartCommunication, login and that read, then within a few
+milliseconds sent a 37-byte serial command 0x60. It was blocked and the
+connection closed.
+
+What 0x60 means is **not verified**:
+
+- Inferred: a panel memory write. PAI has a commented-out dispatch of 0x60 to
+  `WriteEEPROM`, beside its 0x50 `ReadEEPROM`, but no definition of that message.
+- A static search of InField did not locate the code that builds the frame. The
+  address and contents were not logged.
+
+Until shown otherwise, treat 0x60 as a write: InField would change panel data
+while still showing "Connecting", before any formatting or transfer step. It
+must not be forwarded to a real panel. Answering the zero-filled 0x0E2A may
+also have steered InField differently from a real panel. No format or transfer
+command has been seen. Nothing here validates the firmware file or an upgrade.
 
 ### Longer held session (simulator, no tracer)
 

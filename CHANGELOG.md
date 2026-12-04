@@ -9,6 +9,8 @@ Versions follow [Semantic Versioning](https://semver.org/).
 - Simulator serves parallel connections and can explore other block reads, to
   map InField's upgrade start. Reached the upgrade connection's login and a read
   at 0x0E2A. No panel involved; upgrading is not implemented.
+- Simulator only: with 0x0E2A answered, InField next sent serial command 0x60
+  (blocked). Probably a panel memory write; not verified.
 
 - Live: with the connection held, real InField logged in to the panel and read
   status for about 34 s (102 reads), then disconnected; the adapter released the
