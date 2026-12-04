@@ -49,6 +49,8 @@ Versions follow [Semantic Versioning](https://semver.org/).
 - Added `scripts/infield_upgrade_proxy.py` (writes and format opt-in) and a fake
   gateway and panel to rehearse it; tested over loopback only. See
   `docs/infield-upgrade-adapter.md`.
+- Rehearsal: real InField ran its upgrade to the end through the adapter against
+  the fake gateway (968 blocks). Nothing sent to the gateway or panel.
 
 - Live: with the connection held, real InField logged in to the panel and read
   status for about 34 s (102 reads), then disconnected; the adapter released the

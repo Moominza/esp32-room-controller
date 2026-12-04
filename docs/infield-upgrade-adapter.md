@@ -10,7 +10,7 @@ been run against the panel.** The read-only adapter is unchanged in behaviour.
 |---|---|
 | InField completes its whole upgrade task over this protocol | Real InField against the simulator |
 | The adapter carries the sequence, speed changes included | Automated tests against a fake gateway and panel |
-| Real InField through this adapter | Not yet run (rehearsal below) |
+| Real InField through this adapter, upgrade task to its end | One rehearsal against the fake gateway and panel |
 | The real panel accepts any write or bootloader command | Unknown |
 | Real bootloader reply format and block size | Unknown; the simulator guessed them |
 | The Leonardo carries full-size blocks at 57600 to the panel's UART | Unknown |
@@ -56,6 +56,15 @@ python scripts/infield_upgrade_proxy.py --key-file secrets.infield-proxy.secret 
 ```
 
 Point InField at PC-ADDRESS port 10003.
+
+### First rehearsal result
+
+Real InField, the adapter with both write options, fake gateway and panel on the
+same PC. Entry write and close, then two parts of 484 blocks each at 57600, then
+the closing login, flag read and close; the upgrading connection ended normally
+about 3 minutes after it opened. The only refused request was InField's repeated
+IP authentication on a short-lived probe connection, as in earlier simulator
+runs. The fake gateway has none of the Leonardo's serial timing or buffering.
 
 ## Go / no-go before a real attempt
 
