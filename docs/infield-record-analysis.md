@@ -568,6 +568,13 @@ must not be forwarded to a real panel. Answering the zero-filled 0x0E2A may
 also have steered InField differently from a real panel. No format or transfer
 command has been seen. Nothing here validates the firmware file or an upgrade.
 
+`--ack-writes` (simulator only) answers 0x60 after a block read on the same
+connection, up to 64 per connection. It logs byte 1 and bytes 2..3, taken to be
+the address as in the 0x50 read, and never the data. The reply (header echoed,
+zero data) is a **guess**; whatever InField does next may not match its
+behaviour with a real panel. Nothing is stored, and the live adapter has no
+such path.
+
 ### Longer held session (simulator, no tracer)
 
 With the simulator-only limits raised to 4,000 reads and 4,500 messages (the

@@ -18,6 +18,7 @@ import infield_identify_proxy as protocol
 # second and the adapter's 900 s session deadline still applies.
 HELD_READ_LIMIT = 4000
 HELD_MESSAGE_LIMIT = 4500
+SIMULATED_WRITE_LIMIT = 64  # per connection
 
 
 def packet(data):
@@ -25,6 +26,39 @@ def packet(data):
     if len(data) != 36:
         raise ValueError("Fixture must have 36 bytes before checksum")
     return bytes(data) + bytes([sum(data) % 256])
+
+
+def write_fixture(request):
+    """GUESSED acknowledgement for 0x60: header echoed, zero data, nothing stored."""
+    response = bytearray(36)
+    response[:4] = request[:4]
+    return packet(response)
+
+
+def acknowledging_reader(read, session):
+    """Wrap the adapter's reader so the SIMULATOR answers 0x60 itself.
+
+    Only after a block read on the same connection, which the adapter has by
+    then accepted. Logs the header and address fields, never the data.
+    """
+    def reader(connection, key, **kwargs):
+        while True:
+            header, payload = read(connection, key, **kwargs)
+            serial = ((header[3], header[5]) == (4, 0) and len(payload) == 37
+                      and sum(payload[:-1]) % 256 == payload[-1])
+            if serial and payload[0] == 0x50:
+                session.after_read = True
+            if not (serial and payload[0] == 0x60 and getattr(session, "after_read", False)
+                    and session.writes < SIMULATED_WRITE_LIMIT):
+                return header, payload
+            session.writes += 1
+            print(f"Simulated 0x60 number {session.writes}: byte1=0x{payload[1]:02x} "
+                  f"address field=0x{int.from_bytes(payload[2:4], 'big'):04x}; "
+                  "guessed acknowledgement, nothing stored", flush=True)
+            connection.sendall(protocol.encode(2, header[5], write_fixture(payload), key,
+                                               encrypted=bool(header[4] & 1),
+                                               subcommand=header[6]))
+    return reader
 
 
 class PrefixedOutput:
@@ -91,7 +125,7 @@ def record_fixture(mode):
 
 
 @contextlib.contextmanager
-def backend(record_mode="blocked", explore_reads=False):
+def backend(record_mode="blocked", explore_reads=False, ack_writes=False):
     """Replace all panel I/O once; yield a function serving one connection.
 
     The fictional UART is shared, so parallel connections are possible, as
@@ -100,6 +134,7 @@ def backend(record_mode="blocked", explore_reads=False):
     if record_mode not in ("blocked", "status0-empty", "status2-empty"):
         raise ValueError("Unknown simulation mode")
     identification, passport, login_reply = fixtures()
+    session = threading.local()  # One connection per thread.
     baud = SimulatedBaud()
     strict_read = protocol.canonical_status_read
     def explored_read(payload, **kwargs):
@@ -132,6 +167,7 @@ def backend(record_mode="blocked", explore_reads=False):
             raise ValueError("Simulation rejected non-canonical record query")
         return record_fixture(record_mode)
     def serve(connection, key, hold_after_record=False):
+        session.after_read, session.writes = False, 0
         protocol.handle(connection, key, "SIMULATION.invalid", 0, baud,
                         allow_start=True, login_budget=[1], canonical_login_mode=True,
                         status_reads=True, inventory_budget=[8 if hold_after_record else 1],
@@ -153,6 +189,10 @@ def backend(record_mode="blocked", explore_reads=False):
         if explore_reads:
             stack.enter_context(patch.object(protocol, "canonical_status_read",
                                              side_effect=explored_read))
+        if ack_writes:
+            stack.enter_context(patch.object(protocol, "read_message",
+                                             side_effect=acknowledging_reader(protocol.read_message,
+                                                                              session)))
         yield serve
 
 
@@ -184,13 +224,15 @@ def main():
                         help="Keep the session open through F4/FF after the record reply")
     parser.add_argument("--explore-reads", action="store_true",
                         help="Answer any well-formed block read with fictional zeros and log its address")
+    parser.add_argument("--ack-writes", action="store_true",
+                        help="After a block read, answer serial 0x60 with a guessed reply; store nothing")
     args = parser.parse_args()
     key = args.key_file.read_bytes().strip()
     if not 4 <= len(key) <= 32 or not 1 <= args.lifetime <= 3600:
         parser.error("Key length must be 4-32; lifetime 1-3600 seconds")
     expiry = time.monotonic() + args.lifetime
     print(f"SIMULATION ONLY listening on {args.bind}:{args.port}; no alarm backend; mode={args.record_mode}; hold_after_record={args.hold_after_record}", flush=True)
-    with socket.socket() as server, backend(args.record_mode, args.explore_reads) as serve:
+    with socket.socket() as server, backend(args.record_mode, args.explore_reads, args.ack_writes) as serve:
         server.bind((args.bind, args.port))
         server.listen(4)
         server.settimeout(1)

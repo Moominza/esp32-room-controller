@@ -242,6 +242,40 @@ class ProxyTests(unittest.TestCase):
                     self.assertIsNone(proxy.canonical_status_read(bytes(37), source_id=2))
         self.assertIs(proxy.canonical_status_read, strict)
 
+    def test_only_the_simulator_acknowledges_0x60_after_a_block_read(self):
+        def header(kind, command):
+            result = bytearray(16)
+            result[3:6] = bytes([kind, 1, command])
+            return result
+        passport_body = bytearray(36)
+        passport_body[4] = 65
+        passport = simulation.packet(passport_body)
+        read = bytearray(36)
+        read[:4] = bytes.fromhex("50000e2a")
+        write = bytearray(36)
+        write[:4] = bytes.fromhex("60000123")
+        write[4:8] = bytes.fromhex("deadbeef")
+        signed_in = [(header(3, 0xf0), b"demo"), (header(4, 0), proxy.IDENTIFY),
+                     (header(4, 0), simulation.packet(b"_ " + bytes(34))),
+                     (header(4, 0), passport)]
+        read = (header(4, 0), simulation.packet(read))
+        write = (header(4, 0), simulation.packet(write))
+        end = (header(4, 0), simulation.packet(b"a" + bytes(35)))
+        for ack, messages, acknowledged in ((True, [read, write, write, end], 2),
+                                            (False, [read, write], 0),
+                                            (True, [write], 0)):
+            output, client = io.StringIO(), Mock()
+            with contextlib.redirect_stdout(output):
+                with patch.object(proxy, "read_message", side_effect=signed_in + messages):
+                    with simulation.backend("blocked", True, ack) as serve:
+                        with patch.object(proxy, "panel_start", return_value=passport):
+                            serve(client, b"demo")
+            log = output.getvalue()
+            self.assertEqual(log.count("address field=0x0123"), acknowledged)
+            self.assertNotIn("dead", log.lower())
+            blocked = "0x61" if acknowledged else "0x60"
+            self.assertIn("Blocked serial command byte: " + blocked, log)
+
     def test_session_note_reports_timing_only(self):
         with patch.object(proxy.time, "monotonic", return_value=12.5):
             note = proxy.session_note(2, "closed", 10.0)

@@ -11,6 +11,8 @@ Versions follow [Semantic Versioning](https://semver.org/).
   at 0x0E2A. No panel involved; upgrading is not implemented.
 - Simulator only: with 0x0E2A answered, InField next sent serial command 0x60
   (blocked). Probably a panel memory write; not verified.
+- Simulator `--ack-writes`: logs the 0x60 address field (never data) and returns
+  a guessed acknowledgement, to see what InField sends next.
 
 - Live: with the connection held, real InField logged in to the panel and read
   status for about 34 s (102 reads), then disconnected; the adapter released the
