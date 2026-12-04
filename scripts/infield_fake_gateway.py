@@ -19,6 +19,10 @@ BOOT_VERSION = "2.06.002"
 
 
 class FakePanel:
+    # Made-up contents of the block at 0x0E2A. Not all zero: a real panel's is not,
+    # and InField writes the whole block back.
+    FLAG_DATA = bytes(range(0x61, 0x81))
+
     def __init__(self, block_rate=57600):
         identification, self.passport, self.login = simulation.fixtures()
         self.identification = simulation.with_boot_version(identification, BOOT_VERSION)
@@ -82,6 +86,8 @@ class FakePanel:
         if frame[0] == 0x50:
             reply = bytearray(36)
             reply[:4] = frame[:4]
+            if frame[2:4] == bytes([0x0e, 0x2a]):
+                reply[4:36] = self.FLAG_DATA
             return simulation.packet(reply)
         if frame[0] == 0x60:
             return simulation.write_fixture(frame)

@@ -4,6 +4,13 @@ Versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Fixed
+
+- Upgrade adapter: InField writes the whole 0x0E2A block back, so only bytes 4..6
+  may differ from the block just read (the first live attempt stopped here, before
+  any write). After format, block size, block order and retry limits no longer
+  refuse InField's frames.
+
 ### Added
 
 - Read-only live run of the upgrade adapter on the real panel: InField logged in

@@ -22,7 +22,7 @@ adapter is unchanged in behaviour.
 | Options | Forwards |
 |---|---|
 | none | identification, panel login, allowed reads |
-| `--allow-enter` | also the three-byte write at 0x0E2A and close (0x70) |
+| `--allow-enter` | also the write back to 0x0E2A (only bytes 4..6 may differ from the block just read) and close (0x70) |
 | `--allow-enter --allow-format` | also format and the whole transfer; **erases the panel** |
 
 `--recovery` additionally permits a retry on a panel that no longer identifies
@@ -37,9 +37,11 @@ as application 7.01.012 / bootloader 2.06.002.
   never resends and never invents a panel reply. The one exception to the latter
   is the single zero byte the network module returns for Initialize and Exit,
   for which InField expects no panel reply.
-- Bootloader frames must match InField's shape, length and checksum; blocks must
-  be in order (a repeat of the last one is allowed). Panel replies are passed on
-  unchanged.
+- Bootloader frames must match InField's shape, length and checksum. Block size
+  and order are not enforced; an unexpected index is logged. Panel replies are
+  passed on unchanged.
+- After format, the limits on starts, logins, identifications and writes no
+  longer refuse anything, so an InField retry is not blocked.
 - Whichever connection last started a panel session owns the panel. InField's
   other, still polling connection is answered from the last genuine replies.
 - A speed change waits until the gateway reports every byte as written to the
@@ -132,6 +134,16 @@ InField's code replaces 0 with A when its Panel ID prompt is accepted, and with
 a made-up ID containing zeros real InField logged in to the fake panel
 (`infield_fake_gateway.py --panel-id`). The following live run logged in. Why
 the earlier runs got Error 44 is not established.
+
+## First live attempt with the write options (stopped before any write)
+
+Identification, panel login and the flag block read succeeded. The adapter then
+refused InField's write: its rule required all bytes after the three new ones to
+be zero, which only the fake panel's all-zero block satisfied. InField writes the
+whole block back. Nothing was written or erased; the panel then identified as
+before. The fake panel now returns a non-zero block, and rules that rested on
+guessed panel replies were relaxed as described above. Real bootloader replies
+are still unknown.
 
 ## Go / no-go before a real attempt
 

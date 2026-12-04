@@ -30,7 +30,8 @@ def block(index, fill=0x5a):
 
 EXIT = bytes([0xa5, 5, 0, 0x33, 0xdd])
 START = b"\x5f\x20" + bytes(31) + b"\x02\x00\x00\x81"
-WRITE = upgrade.upgrade_frame(b"\x60\x00\x0e\x2a", b"\x01\x02\x03")
+FLAG_BLOCK = upgrade.upgrade_frame(bytes([0x50, 0, 0x0e, 0x2a]), fake.FakePanel.FLAG_DATA)
+WRITE = upgrade.upgrade_frame(bytes([0x60, 0, 0x0e, 0x2a]), bytes([1, 2, 3]) + FLAG_BLOCK[7:36])
 STATUS_READ = upgrade.upgrade_frame(b"\x50\x00\x80\x00")
 
 
@@ -196,11 +197,17 @@ class UpgradeAdapterTests(unittest.TestCase):
         self.assertNotIn(0x60, self.commands())
 
     def test_writes_elsewhere_or_longer_are_refused(self):
-        for bad in (upgrade.upgrade_frame(b"\x60\x00\x0e\x2b", b"\x01"),
-                    upgrade.upgrade_frame(b"\x60\x00\x0e\x2a", b"\x01\x02\x03\x04"),
-                    upgrade.upgrade_frame(b"\x60\x01\x0e\x2a", b"\x01")):
-            self.assertFalse(upgrade.flag_write_allowed(bad))
-        self.assertTrue(upgrade.flag_write_allowed(WRITE))
+        rest = FLAG_BLOCK[7:36]
+        new = bytes([1, 2, 3])
+        write = bytes([0x60, 0, 0x0e, 0x2a])
+        longer = upgrade.upgrade_frame(write, new + bytes([4]) + rest[1:])
+        for bad in (upgrade.upgrade_frame(bytes([0x60, 0, 0x0e, 0x2b]), new + rest), longer,
+                    upgrade.upgrade_frame(write, new),  # Rest of the block zeroed.
+                    upgrade.upgrade_frame(bytes([0x60, 1, 0x0e, 0x2a]), new + rest)):
+            self.assertFalse(upgrade.flag_write_allowed(bad, FLAG_BLOCK))
+        self.assertTrue(upgrade.flag_write_allowed(WRITE, FLAG_BLOCK))
+        self.assertFalse(upgrade.flag_write_allowed(WRITE, b""))
+        self.assertEqual(upgrade.flag_write_differences(longer, FLAG_BLOCK), [7, 36])
         self.assertEqual(upgrade.CLOSE_FRAME[-1], 0x75)  # InField's own constant.
 
     def test_bootloader_commands_need_entry_then_format(self):
@@ -221,13 +228,32 @@ class UpgradeAdapterTests(unittest.TestCase):
         worker.prepare_part()
         self.assertEqual(worker.serial(block(0))[4], 0)
         damaged = block(1)[:-1] + bytes([block(1)[-1] ^ 1])
-        for bad in (damaged, block(5)):
-            worker.unanswered(4, 0, bad)
+        worker.unanswered(4, 0, damaged)
         worker.unanswered(4, 0, WRITE[:-1] + b"\x00")
         self.assertEqual(self.panel.blocks, 1)
         self.assertEqual(worker.serial(block(1))[4], 0)  # InField can carry on.
         self.assertEqual(worker.serial(block(1))[4], 0)  # And repeat a block.
         self.assertEqual((self.panel.blocks, self.adapter.blocks), (3, 2))
+
+    def test_after_format_unforeseen_sizes_order_and_counts_are_carried(self):
+        self.full()
+        worker = self.client()
+        worker.enter()
+        worker.prepare_part()
+        self.adapter.budgets.update(start=0, login=0)
+        self.assertEqual(worker.serial(block(5))[4], 0)
+        # A size the fake panel does not use is still a well-formed block.
+        self.assertEqual(upgrade.boot_command(boot(0x11, 135, bytes(130))), 0x11)
+        self.assertIn("carrying it", self.output.getvalue())
+        worker.serial(EXIT)
+        worker.speed(0)
+        passport = worker.serial(START)
+        login = bytearray(passport)
+        login[:4] = bytes(4)
+        login[12], login[33] = 0x19, 2
+        login[-1] = sum(login[:-1]) % 256
+        worker.serial(bytes(login))
+        self.assertNotIn("REFUSED", self.output.getvalue())
 
     def test_a_silent_panel_gets_no_invented_reply_and_no_resend(self):
         self.full()

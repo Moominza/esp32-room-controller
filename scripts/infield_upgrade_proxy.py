@@ -44,7 +44,6 @@ FIXED_LENGTHS = {0x30: 17, 0x36: 13, 0x40: 6, 0x32: 15, 0x33: 5}
 BUDGETS = {"start": 4, "login": 4, "cpu": 4, "record": 4}
 IDENTIFICATION_LIMIT = 64
 WRITE_LIMIT = 2  # Per upgrade attempt: entering, and possibly leaving.
-BLOCK_LIMIT = 20000
 SLOW_BLOCK_SECONDS = 0.8
 # InField asks for 2 s per block but, in rehearsal, only resent about 30 s later.
 # A late reply delivered is safer than a block the panel receives twice.
@@ -88,14 +87,23 @@ FLAG_READ = upgrade_frame(bytes([0x50, 0]) + FLAG_ADDRESS.to_bytes(2, "big"))
 CLOSE_FRAME = upgrade_frame(b"\x70\x00\x05\x00")
 
 
-def flag_write_allowed(payload):
-    """The three-byte write at the flag block, nothing longer and nowhere else."""
-    return (len(payload) == 37
-            and payload == upgrade_frame(bytes([0x60, 0]) + FLAG_ADDRESS.to_bytes(2, "big"),
-                                         payload[4:7]))
+def flag_write_differences(payload, block):
+    """Offsets where a write departs from "the block just read, first three bytes new".
+
+    InField reads the flag block, replaces bytes 4..6 and writes all of it back.
+    """
+    if len(payload) != 37 or len(block) != 37:
+        return list(range(37))
+    expected = upgrade_frame(bytes([0x60, 0]) + FLAG_ADDRESS.to_bytes(2, "big"),
+                             payload[4:7] + block[7:36])
+    return [offset for offset in range(37) if payload[offset] != expected[offset]]
 
 
-def boot_command(payload, block_size=None):
+def flag_write_allowed(payload, block):
+    return not flag_write_differences(payload, block)
+
+
+def boot_command(payload):
     """The command byte of a well-formed bootloader frame, otherwise None."""
     if (len(payload) < 5 or payload[0] != 0xa5
             or int.from_bytes(payload[1:3], "little") != len(payload)):
@@ -106,9 +114,8 @@ def boot_command(payload, block_size=None):
     if command == 0x33:  # A fixed final byte in place of a checksum.
         return command if len(payload) == 5 and payload[4] == 0xdd else None
     if command in BLOCK_COMMANDS:
-        sizes = ([block_size, min(block_size, 512)] if block_size else
-                 range(16, MAX_BLOCK_SIZE + 1, 16))
-        if len(payload) - 7 not in sizes:
+        # InField chooses the size; the panel's format reply is not interpreted.
+        if not 1 <= len(payload) - 7 <= MAX_BLOCK_SIZE:
             return None
     elif len(payload) != FIXED_LENGTHS[command]:
         return None
@@ -270,6 +277,7 @@ class Connection:
         self.source = 2
         self.authenticated = False  # Panel login, not the IP password.
         self.flag_read = False
+        self.flag_block = b""  # Kept in memory only, to check the write against.
         self.record_returned = False
         self.held = False
         self.release_at = None
@@ -296,8 +304,8 @@ class Adapter:
         self.upgrading = None  # Connection running an upgrade attempt.
         self.writes = 0
         self.part_formatted = False
-        self.block_size = None
         self.next_index = 0
+        self.accepted_index = None
         self.blocks = 0
 
     # Panel application frames -------------------------------------------------
@@ -309,7 +317,7 @@ class Adapter:
         if cpu:
             self.spend("cpu")
         self.identifications += 1
-        if self.identifications > IDENTIFICATION_LIMIT:
+        if self.identifications > IDENTIFICATION_LIMIT and not self.formatted:
             raise Refused("identification limit")
         try:
             reply = protocol.panel_identification(self.link.host, self.link.data_port, query,
@@ -327,7 +335,9 @@ class Adapter:
 
     def spend(self, name):
         if self.budgets[name] <= 0:
-            raise Refused(f"{name} limit reached")
+            if not self.formatted:
+                raise Refused(f"{name} limit reached")
+            say(f"{name} limit passed; allowed because the panel has been formatted")
         self.budgets[name] -= 1  # Before I/O: a lost reply never adds an attempt.
 
     def start(self, conn, payload):
@@ -370,6 +380,7 @@ class Adapter:
             reply = self.link.exchange(
                 payload, lambda p: (p[0] >> 4 == 5 and p[2:4] == payload[2:4]) or p[0] >> 4 == 7, 3)
             conn.flag_read = reply[0] >> 4 == 5
+            conn.flag_block = reply if conn.flag_read else b""
             say(f"Flag block read; reply class {reply[0] >> 4}")
             return reply
         query = protocol.canonical_status_read(payload, allow_inventory_zero=True,
@@ -407,13 +418,14 @@ class Adapter:
             raise Refused("panel identity does not match the expected versions")
         if self.controller is not conn or not conn.authenticated or not conn.flag_read:
             raise Refused("write without login and flag read")
-        if not flag_write_allowed(payload):
-            raise Refused("write outside the three flag bytes")
+        differences = flag_write_differences(payload, conn.flag_block)
+        if differences:
+            raise Refused(f"write changes more than the three flag bytes; offsets {differences}")
         if self.upgrading is not conn:
             if self.upgrading is not None:
                 raise Refused("another connection is upgrading")
             self.upgrading, self.writes = conn, 0
-        if self.writes >= WRITE_LIMIT:
+        if self.writes >= WRITE_LIMIT and not self.formatted:
             raise Refused("write limit")
         self.writes += 1
         say(f"WRITING three bytes at 0x{FLAG_ADDRESS:04x} (write {self.writes})")
@@ -440,7 +452,7 @@ class Adapter:
     # Bootloader frames --------------------------------------------------------
 
     def bootloader(self, conn, payload, timeout_hint):
-        command = boot_command(payload, self.block_size)
+        command = boot_command(payload)
         if command is None:
             raise Refused("malformed bootloader frame")
         if self.upgrading is not conn or not self.writes:
@@ -459,11 +471,12 @@ class Adapter:
         block = command in BLOCK_COMMANDS
         if block:
             index = int.from_bytes(payload[4:6], "little")
+            # Carried regardless: which reply makes InField advance is not known
+            # for a real panel, and InField is the one that knows the file.
             if index not in (self.next_index, self.next_index - 1):
-                raise Refused(f"block index {index} out of order, expected {self.next_index}")
-            if self.blocks >= BLOCK_LIMIT:
-                raise Refused("block limit")
-        timeout = max(timeout_hint, self.block_wait if block else 3)
+                say(f"Block index {index} is not the expected {self.next_index}; carrying it")
+            self.next_index = index + 1
+        timeout = max(timeout_hint, self.block_wait) if block else max(timeout_hint, self.block_wait, 3)
         if block and self.blocks == 0:
             say(f"InField asks for a {timeout_hint:.1f} s wait on each block; waiting up to {timeout:.1f} s")
         started = time.monotonic()
@@ -473,8 +486,8 @@ class Adapter:
             say(f"Block index {index}: {'no reply' if reply is None else 'slow reply'} after {elapsed:.1f} s")
         status = None if reply is None or len(reply) < 5 else reply[4]
         if block:
-            if status == 0 and index == self.next_index:
-                self.next_index += 1
+            if status == 0 and index != self.accepted_index:
+                self.accepted_index = index
                 self.blocks += 1
             if status != 0 or self.blocks <= 3 or self.blocks % BLOCK_LOG_INTERVAL == 0:
                 say(f"Block index {index}: {describe(reply)}; accepted total {self.blocks}")
@@ -489,12 +502,11 @@ class Adapter:
             raise Refused("panel identity does not match the expected versions")
         say("*** FORMAT: point of no return. Do not close InField, this window or the PC. ***")
         self.formatted = True  # Before I/O: a lost reply does not mean nothing happened.
-        self.part_formatted, self.next_index, self.block_size = True, 0, None
-        reply = self.link.boot_exchange(payload, max(timeout_hint, 3))
+        self.part_formatted, self.next_index, self.accepted_index = True, 0, None
+        reply = self.link.boot_exchange(payload, max(timeout_hint, self.block_wait, 3))
         say(f"Bootloader format: {describe(reply)}")
         if reply is not None and len(reply) > 6 and reply[4] == 0:
-            self.block_size = (reply[6] + 1) * 16
-            say(f"Panel block size field: {self.block_size} bytes")
+            say(f"Format reply byte 6 suggests {(reply[6] + 1) * 16}-byte blocks (unverified)")
         return reply
 
     # IP module ------------------------------------------------------------
@@ -574,7 +586,7 @@ class Adapter:
                 else:
                     say("Upgrading connection ended")
                 self.upgrading, self.part_formatted = None, False
-                self.next_index, self.block_size = 0, None
+                self.next_index, self.accepted_index = 0, None
                 self.budgets = dict(BUDGETS)  # A retry is deliberate, by the owner.
                 try:
                     self.link.set_rate(9600)
