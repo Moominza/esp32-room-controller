@@ -592,6 +592,29 @@ the guessed reply. `--ack-writes` now logs bytes 1..3 of a 0x70 that follows a
 simulated write, sends no reply and keeps that connection open for up to 600 s
 of silence.
 
+Next run, with the 0x70 left unanswered (simulator only):
+
+- Same path: F0 repeat on the first attempt, then on the retry login, read
+  0x0E2A, 0x60 to 0x0E2A.
+- InField sent 0x70 with bytes 1..3 = 00 05 00. PAI's close-connection frame
+  starts 70 00 05.
+- With no reply it sent the same header again, three times in about 70 s as of
+  the last reading (spacing estimated from the monitoring polls, about 30 s).
+  No other command arrived and the screen stayed on "Connecting".
+
+So InField appears to wait for an answer to 0x70. What a panel answers is not
+known here.
+
+### Where the upgrade mapping stops
+
+Stopped here by agreement. Observed against the simulator only: login, read
+0x0E2A, 0x60 to 0x0E2A, 0x70. "Formatting" and "Transferring" were never
+reached. The 0x0E2A data and the 0x60 reply were invented, so the order after
+the read may differ on a real panel. Going further needs real reply formats from
+a trustworthy source, such as a recording of a genuine upgrade; guessing more
+replies would only test the guesses. No upgrade has been attempted on the real
+panel, and nothing here shows the firmware file suits it.
+
 ### Longer held session (simulator, no tracer)
 
 With the simulator-only limits raised to 4,000 reads and 4,500 messages (the
