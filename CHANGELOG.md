@@ -43,6 +43,8 @@ Versions follow [Semantic Versioning](https://semver.org/).
 - Simulator run: InField reported success for both firmware parts (484 blocks
   each), then stopped at the next part on a repeated start handshake, which
   the simulator now allows. Live limits unchanged.
+- Simulator run to the end of InField's upgrade task (`END`), 968 blocks over
+  two firmware parts. Not tried against the panel.
 
 - Live: with the connection held, real InField logged in to the panel and read
   status for about 34 s (102 reads), then disconnected; the adapter released the

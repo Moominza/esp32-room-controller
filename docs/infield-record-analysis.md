@@ -812,6 +812,18 @@ This shows only that InField accepts the guessed replies. No data was checked
 or stored, the block size was chosen by the simulator, and a panel may answer
 differently.
 
+### Upgrade task ran to its end (simulator)
+
+With repeats allowed, InField ran the whole task. Both firmware parts again
+reported success (968 blocks in total). It then repeated identification, start
+and login, read the block at 0x0E2A, sent 0x70 and closed with F4 and FF. For
+the non-firmware part no bootloader command and no further 0x60 write was seen.
+The last steps logged were `ExitProgramming - Result=No cheked` (InField's
+spelling) and `END`. What the user interface showed is not recorded here.
+
+The reads behind those last steps returned fictional zeros, so the behaviour of
+`ExitProgramming` against real panel memory is unknown.
+
 ### Longer held session (simulator, no tracer)
 
 With the simulator-only limits raised to 4,000 reads and 4,500 messages (the
