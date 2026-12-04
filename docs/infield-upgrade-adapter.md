@@ -75,6 +75,8 @@ recovered. The owner has said a 307USB can be arranged by the end of December
 
 - [ ] Rehearsal with real InField ends in "Transfer completed successfully!".
 - [ ] Gateway carry test of full-size frames at 57600, panel disconnected.
+      **Skipped by the owner's decision (2026-12-04); not tested.**
+- [ ] Gateway speed change 9600 / 57600 / 9600 on the real Leonardo.
 - [ ] Home Assistant / PAI stopped; no USB serial monitor on the gateway.
 - [ ] Panel configuration saved and installer code at hand.
 - [ ] Panel mains and battery healthy; PC on mains power and not restarting.
