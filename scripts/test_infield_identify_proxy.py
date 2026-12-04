@@ -206,6 +206,42 @@ class ProxyTests(unittest.TestCase):
         output.write(" line\ntwo\n")
         self.assertEqual(stream.getvalue(), "SIMULATION: one line\nSIMULATION: two\n")
 
+    def test_simulator_answers_a_second_connection_while_one_is_open(self):
+        first, first_server = socket.socketpair()
+        second, second_server = socket.socketpair()
+        output = io.StringIO()
+        with contextlib.redirect_stdout(output):
+            with simulation.backend("status2-empty") as serve:
+                workers = [threading.Thread(target=simulation.serve_client,
+                                            args=(serve, end, b"demo", True))
+                           for end in (first_server, second_server)]
+                for worker in workers:
+                    worker.start()
+                # The first stays idle; the second must still be authenticated.
+                for client in (second, first):
+                    client.settimeout(2)
+                    client.sendall(proxy.encode(3, 0xf0, b"demo", b"demo"))
+                    header, reply = proxy.read_message(client, b"demo")
+                    self.assertEqual((header[3], header[5], reply[0]), (1, 0xf0, 0))
+                first.close()
+                second.close()
+                for worker in workers:
+                    worker.join(3)
+                    self.assertFalse(worker.is_alive())
+
+    def test_only_the_simulator_exploration_accepts_other_read_addresses(self):
+        body = bytearray(36)
+        body[:4] = bytes.fromhex("50000e2a")
+        query = simulation.packet(body)
+        strict = proxy.canonical_status_read
+        with contextlib.redirect_stdout(io.StringIO()):
+            for explore in (False, True):
+                with simulation.backend("status2-empty", explore):
+                    accepted = proxy.canonical_status_read(query, source_id=2)
+                    self.assertEqual(accepted, query if explore else None)
+                    self.assertIsNone(proxy.canonical_status_read(bytes(37), source_id=2))
+        self.assertIs(proxy.canonical_status_read, strict)
+
     def test_session_note_reports_timing_only(self):
         with patch.object(proxy.time, "monotonic", return_value=12.5):
             note = proxy.session_note(2, "closed", 10.0)

@@ -8,6 +8,8 @@ import contextlib
 from pathlib import Path
 import socket
 import sys
+import threading
+import time
 from unittest.mock import patch
 
 import infield_identify_proxy as protocol
@@ -26,16 +28,24 @@ def packet(data):
 
 
 class PrefixedOutput:
-    """Mark every adapter log line as simulated, as soon as it is complete."""
+    """Mark every adapter log line as simulated, as soon as it is complete.
+
+    Lines are assembled per thread; a numbered connection thread is named in
+    the prefix so parallel sessions stay readable.
+    """
     def __init__(self, stream):
         self.stream = stream
-        self.partial = ""
+        self.local = threading.local()
+        self.lock = threading.Lock()
 
     def write(self, text):
-        *lines, self.partial = (self.partial + text).split("\n")
-        for line in lines:
-            self.stream.write("SIMULATION: " + line + "\n")
-        self.stream.flush()
+        *lines, self.local.partial = (getattr(self.local, "partial", "") + text).split("\n")
+        name = threading.current_thread().name
+        tag = f"[{name}] " if name.isdigit() else ""
+        with self.lock:
+            for line in lines:
+                self.stream.write("SIMULATION: " + tag + line + "\n")
+            self.stream.flush()
         return len(text)
 
     def flush(self):
@@ -80,11 +90,25 @@ def record_fixture(mode):
     return packet(response)
 
 
-def run_session(connection, key, record_mode="blocked", hold_after_record=False):
+@contextlib.contextmanager
+def backend(record_mode="blocked", explore_reads=False):
+    """Replace all panel I/O once; yield a function serving one connection.
+
+    The fictional UART is shared, so parallel connections are possible, as
+    InField opens a second one for an upgrade.
+    """
     if record_mode not in ("blocked", "status0-empty", "status2-empty"):
         raise ValueError("Unknown simulation mode")
     identification, passport, login_reply = fixtures()
     baud = SimulatedBaud()
+    strict_read = protocol.canonical_status_read
+    def explored_read(payload, **kwargs):
+        # Simulator exploration: any well-formed block read, so that InField's
+        # later requests become visible. The live adapter keeps its allowlist.
+        known = strict_read(payload, **kwargs)
+        if known is None and len(payload) == 37 and payload[0] == 0x50                 and sum(payload[:-1]) % 256 == payload[-1]:
+            return payload
+        return known
     def identify_reply(host, port, query, **kwargs):
         # Reproduce the observed operational panel discovery path: successful
         # transport-rate selection is not proof that the panel answers there.
@@ -97,6 +121,9 @@ def run_session(connection, key, record_mode="blocked", hold_after_record=False)
     def read_reply(host, port, query, **kwargs):
         if protocol.canonical_status_read(query, allow_inventory_zero=True) != query:
             raise ValueError("Simulation rejected non-read")
+        if explore_reads and strict_read(query, allow_inventory_zero=True) != query:
+            print(f"Explored read: address=0x{int.from_bytes(query[2:4], 'big'):04x}; "
+                  "answered with fictional zeros", flush=True)
         response = bytearray(36)
         response[:4] = query[:4]
         return packet(response)  # Fictional zero-filled block, never real data.
@@ -104,6 +131,14 @@ def run_session(connection, key, record_mode="blocked", hold_after_record=False)
         if protocol.canonical_record_upload(query) != query:
             raise ValueError("Simulation rejected non-canonical record query")
         return record_fixture(record_mode)
+    def serve(connection, key, hold_after_record=False):
+        protocol.handle(connection, key, "SIMULATION.invalid", 0, baud,
+                        allow_start=True, login_budget=[1], canonical_login_mode=True,
+                        status_reads=True, inventory_budget=[8 if hold_after_record else 1],
+                        record_budget=[1] if record_mode != "blocked" else None,
+                        cpu_budget=[1], hold_after_record=hold_after_record,
+                        read_limit=HELD_READ_LIMIT if hold_after_record else 32,
+                        message_limit=HELD_MESSAGE_LIMIT if hold_after_record else 256)
     output = PrefixedOutput(sys.stdout)
     with contextlib.ExitStack() as stack:
         stack.enter_context(contextlib.redirect_stdout(output))
@@ -115,13 +150,25 @@ def run_session(connection, key, record_mode="blocked", hold_after_record=False)
         # Defense against a forgotten live path: all backend connects fail.
         stack.enter_context(patch.object(socket, "create_connection",
                                          side_effect=RuntimeError("Simulation forbids backend connections")))
-        protocol.handle(connection, key, "SIMULATION.invalid", 0, baud,
-                        allow_start=True, login_budget=[1], canonical_login_mode=True,
-                        status_reads=True, inventory_budget=[8 if hold_after_record else 1],
-                        record_budget=[1] if record_mode != "blocked" else None,
-                        cpu_budget=[1], hold_after_record=hold_after_record,
-                        read_limit=HELD_READ_LIMIT if hold_after_record else 32,
-                        message_limit=HELD_MESSAGE_LIMIT if hold_after_record else 256)
+        if explore_reads:
+            stack.enter_context(patch.object(protocol, "canonical_status_read",
+                                             side_effect=explored_read))
+        yield serve
+
+
+def run_session(connection, key, record_mode="blocked", hold_after_record=False):
+    with backend(record_mode) as serve:
+        serve(connection, key, hold_after_record)
+
+
+def serve_client(serve, connection, key, hold_after_record):
+    with connection:
+        print("connection accepted " + time.strftime("%H:%M:%S"), flush=True)
+        try:
+            serve(connection, key, hold_after_record)
+        except (OSError, EOFError, ValueError) as error:
+            print(f"ended: {type(error).__name__}; no exception contents", flush=True)
+        print("connection closed " + time.strftime("%H:%M:%S"), flush=True)
 
 
 def main():
@@ -135,31 +182,30 @@ def main():
                         default="blocked", help="Synthetic controls only; both have fictional zero data")
     parser.add_argument("--hold-after-record", action="store_true",
                         help="Keep the session open through F4/FF after the record reply")
+    parser.add_argument("--explore-reads", action="store_true",
+                        help="Answer any well-formed block read with fictional zeros and log its address")
     args = parser.parse_args()
     key = args.key_file.read_bytes().strip()
     if not 4 <= len(key) <= 32 or not 1 <= args.lifetime <= 3600:
         parser.error("Key length must be 4-32; lifetime 1-3600 seconds")
-    import time
     expiry = time.monotonic() + args.lifetime
     print(f"SIMULATION ONLY listening on {args.bind}:{args.port}; no alarm backend; mode={args.record_mode}; hold_after_record={args.hold_after_record}", flush=True)
-    with socket.socket() as server:
+    with socket.socket() as server, backend(args.record_mode, args.explore_reads) as serve:
         server.bind((args.bind, args.port))
-        server.listen(1)
+        server.listen(4)
         server.settimeout(1)
         sessions = 0
-        while time.monotonic() < expiry and sessions < 10:
+        while time.monotonic() < expiry and sessions < 50:
             try:
                 connection, peer = server.accept()
             except socket.timeout:
                 continue
+            if peer[0] not in ("127.0.0.1", args.bind) or threading.active_count() > 4:
+                connection.close()
+                continue
             sessions += 1
-            with connection:
-                if peer[0] not in ("127.0.0.1", args.bind):
-                    continue
-                try:
-                    run_session(connection, key, args.record_mode, args.hold_after_record)
-                except (OSError, EOFError, ValueError) as error:
-                    print(f"SIMULATION ended: {type(error).__name__}; no exception contents", flush=True)
+            threading.Thread(target=serve_client, name=str(sessions), daemon=True,
+                             args=(serve, connection, key, args.hold_after_record)).start()
 
 
 if __name__ == "__main__":

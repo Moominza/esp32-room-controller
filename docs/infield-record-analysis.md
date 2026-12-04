@@ -531,6 +531,26 @@ that holding the connection avoids the earlier EC 82 at that step on this panel.
 It does not establish long-session stability, the meaning of the record's count
 0, or anything about firmware transfer. The single-use allowance is consumed.
 
+### Start Upgrade against the simulator (no panel)
+
+Owner pressed Start Upgrade with
+`MG5050_PID91h_V7_16_000_RF_V3_50_030.PUF` against the simulator only.
+
+- InField keeps the monitoring session polling and opens a second connection.
+  A one-connection server never answers it (InField gave up after 30 s), so the
+  simulator now serves connections in parallel. The live adapter still serves
+  one, and would stall at "Connecting".
+- First upgrade connection: F0, F2, F3, FA selector 0, identification; about 3 s
+  later InField sent F0 again on the same connection, which was rejected. Cause
+  of the wait and repeat unknown.
+- Retry: sign-in, StartCommunication with source ID 1, login, then a block read
+  at 0x0E2A, blocked. InField stayed on "Connecting" for about 64 s, then showed
+  "An error occured while connecting to product" (Error Code 3).
+
+`--explore-reads` (simulator only) answers any well-formed block read with
+fictional zeros and logs the address. No format or transfer command has been
+seen yet. Nothing here validates the firmware file or an upgrade.
+
 ### Longer held session (simulator, no tracer)
 
 With the simulator-only limits raised to 4,000 reads and 4,500 messages (the

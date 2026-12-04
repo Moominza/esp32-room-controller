@@ -6,6 +6,10 @@ Versions follow [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- Simulator serves parallel connections and can explore other block reads, to
+  map InField's upgrade start. Reached the upgrade connection's login and a read
+  at 0x0E2A. No panel involved; upgrading is not implemented.
+
 - Live: with the connection held, real InField logged in to the panel and read
   status for about 34 s (102 reads), then disconnected; the adapter released the
   panel 3 s after FF. One short session; firmware transfer untouched.

@@ -90,9 +90,9 @@ function callers(context, atEntry) {
 let sequence = 0;
 const counts = {};
 function emit(event) {
-  const key = event.probe + ':' + event.phase;
+  const key = event.probe + ':' + event.phase + ':' + event.opcode;
   counts[key] = (counts[key] || 0) + 1;
-  if (counts[key] > 200) return;  // bound a runaway probe
+  if (counts[key] > 20000) return;  // above 30 minutes of 4/s polling
   event.sequence = ++sequence;
   event.thread = Process.getCurrentThreadId();
   event.ms = Date.now();
