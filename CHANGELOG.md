@@ -17,6 +17,8 @@ Versions follow [Semantic Versioning](https://semver.org/).
   "Connecting". The simulator now leaves that 0x70 unanswered and waits.
 - Simulator: unanswered, InField repeats 0x70 (bytes 1..3 = 00 05 00) and stays
   on "Connecting". Upgrade mapping stopped there.
+- Resumed offline: simulator `--answer-close` sends a guessed class-7 reply to
+  0x70, and two tracer probes watch the library code that builds that frame.
 
 - Live: with the connection held, real InField logged in to the panel and read
   status for about 34 s (102 reads), then disconnected; the adapter released the

@@ -19,6 +19,11 @@ const PROBES = [
     bytes: '558bec83c4f05356578bf18bda8945fc', entry: true, leave: true },
   { name: 'dll.record_checksum_result', module: DLL, va: 0x627E10,
     bytes: '817e4801040082751b', field: 0x48 },
+  // Two serializers that build a 70 00 05 frame; shows whether either runs.
+  { name: 'dll.terminate_70_a', module: DLL, va: 0x628D84,
+    bytes: '558bec5153568bf18bd8b80200008185', entry: true, leave: true },
+  { name: 'dll.terminate_70_b', module: DLL, va: 0x6E6270,
+    bytes: '558bec83c4f853568bf18bd8b8020000', entry: true, leave: true },
   { name: 'exe.mg_send', module: EXE, va: 0xAE5D1C,
     bytes: '558bec83c4f053565733db', entry: true, frame: true },
   { name: 'exe.mg_validate', module: EXE, va: 0xAE7304,

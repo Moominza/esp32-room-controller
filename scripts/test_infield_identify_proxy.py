@@ -312,6 +312,26 @@ class ProxyTests(unittest.TestCase):
             else:
                 self.assertIn("Blocked serial command byte: 0x70", log)
 
+    def test_simulator_can_answer_0x70_with_a_class_seven_frame(self):
+        header = bytearray(16)
+        header[3:6] = bytes([4, 1, 0])
+        close = simulation.packet(bytes.fromhex("70000500") + bytes(32))
+        end = (bytes(16), b"")
+        for answer, sent in ((False, 0), (True, 1)):
+            session = threading.local()
+            session.writes, session.unanswered = 1, 0
+            client = Mock()
+            reader = simulation.acknowledging_reader(
+                Mock(side_effect=[(header, close), end]), session, answer)
+            with contextlib.redirect_stdout(io.StringIO()):
+                with patch.object(proxy, "encode", return_value=b"wire") as encode:
+                    self.assertEqual(reader(client, b"demo"), end)
+            self.assertEqual(client.sendall.call_count, sent)
+            if answer:
+                reply = encode.call_args.args[2]
+                self.assertEqual((len(reply), reply[0]), (37, 0x70))
+                self.assertEqual(sum(reply[:-1]) % 256, reply[-1])
+
     def test_session_note_reports_timing_only(self):
         with patch.object(proxy.time, "monotonic", return_value=12.5):
             note = proxy.session_note(2, "closed", 10.0)

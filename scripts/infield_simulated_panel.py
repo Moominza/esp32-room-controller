@@ -37,7 +37,7 @@ def write_fixture(request):
     return packet(response)
 
 
-def acknowledging_reader(read, session):
+def acknowledging_reader(read, session, answer_close=False):
     """Wrap the adapter's reader so the SIMULATOR answers 0x60 itself.
 
     Only after a block read on the same connection, which the adapter has by
@@ -55,8 +55,14 @@ def acknowledging_reader(read, session):
                     and session.unanswered < UNANSWERED_70_LIMIT):
                 session.unanswered += 1
                 print(f"Simulated 0x70 number {session.unanswered}: header bytes 1..3="
-                      f"{payload[1:4].hex()}; no reply, connection kept open", flush=True)
+                      f"{payload[1:4].hex()}; "
+                      f"{'guessed reply sent' if answer_close else 'no reply'}, "
+                      "connection kept open", flush=True)
                 kwargs["idle"] = UNANSWERED_70_IDLE
+                if answer_close:
+                    connection.sendall(protocol.encode(2, header[5], close_fixture(), key,
+                                                       encrypted=bool(header[4] & 1),
+                                                       subcommand=header[6]))
                 continue
             if not (serial and payload[0] == 0x60 and getattr(session, "after_read", False)
                     and session.writes < SIMULATED_WRITE_LIMIT):
@@ -69,6 +75,11 @@ def acknowledging_reader(read, session):
                                                encrypted=bool(header[4] & 1),
                                                subcommand=header[6]))
     return reader
+
+
+def close_fixture():
+    """GUESSED answer to 0x70. InField's code points to a 37-byte class-7 reply."""
+    return packet(b"p" + bytes(35))
 
 
 class PrefixedOutput:
@@ -135,7 +146,8 @@ def record_fixture(mode):
 
 
 @contextlib.contextmanager
-def backend(record_mode="blocked", explore_reads=False, ack_writes=False):
+def backend(record_mode="blocked", explore_reads=False, ack_writes=False,
+            answer_close=False):
     """Replace all panel I/O once; yield a function serving one connection.
 
     The fictional UART is shared, so parallel connections are possible, as
@@ -202,7 +214,7 @@ def backend(record_mode="blocked", explore_reads=False, ack_writes=False):
         if ack_writes:
             stack.enter_context(patch.object(protocol, "read_message",
                                              side_effect=acknowledging_reader(protocol.read_message,
-                                                                              session)))
+                                                                              session, answer_close)))
         yield serve
 
 
@@ -237,13 +249,18 @@ def main():
     parser.add_argument("--ack-writes", action="store_true",
                         help="After a block read, answer 0x60 with a guessed reply (nothing stored) "
                              "and hold the connection open on a following 0x70")
+    parser.add_argument("--answer-close", action="store_true",
+                        help="With --ack-writes, answer the following 0x70 with a guessed reply")
     args = parser.parse_args()
+    if args.answer_close and not args.ack_writes:
+        parser.error("--answer-close needs --ack-writes")
     key = args.key_file.read_bytes().strip()
     if not 4 <= len(key) <= 32 or not 1 <= args.lifetime <= 3600:
         parser.error("Key length must be 4-32; lifetime 1-3600 seconds")
     expiry = time.monotonic() + args.lifetime
     print(f"SIMULATION ONLY listening on {args.bind}:{args.port}; no alarm backend; mode={args.record_mode}; hold_after_record={args.hold_after_record}", flush=True)
-    with socket.socket() as server, backend(args.record_mode, args.explore_reads, args.ack_writes) as serve:
+    with socket.socket() as server, backend(args.record_mode, args.explore_reads, args.ack_writes,
+                                         args.answer_close) as serve:
         server.bind((args.bind, args.port))
         server.listen(4)
         server.settimeout(1)

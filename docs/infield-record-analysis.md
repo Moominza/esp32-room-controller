@@ -615,6 +615,23 @@ a trustworthy source, such as a recording of a genuine upgrade; guessing more
 replies would only test the guesses. No upgrade has been attempted on the real
 panel, and nothing here shows the firmware file suits it.
 
+### Offline: what InField may expect after 0x70
+
+Upgrading is the owner's priority, through the network adapter. Static reading
+only; none of this is confirmed at run time.
+
+- ParadoxNetwork.dll builds a frame starting 70 00 05 at 0x628D84 and 0x6E6270.
+  The first then records an expected reply length (37, or 5 in a short mode) and
+  expected first byte 0x70. Whether either runs during an upgrade is unknown.
+- InField.exe's MG reply check (0x00AE7304) accepts a class-7 reply on its first
+  byte class and checksum, and a class-6 reply when bytes 2..3 echo the address,
+  which the guessed 0x60 reply did. Earlier traces show that check running only
+  for the monitoring connection, not the upgrade one.
+
+`--answer-close` (simulator only) therefore answers 0x70 with a 37-byte frame
+starting 0x70, zero data. It is a guess. Two tracer probes record whether either
+DLL serializer runs.
+
 ### Longer held session (simulator, no tracer)
 
 With the simulator-only limits raised to 4,000 reads and 4,500 messages (the
