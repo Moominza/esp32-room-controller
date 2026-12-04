@@ -78,12 +78,13 @@ def read_exact(connection: socket.socket, size: int, timeout: float = 4) -> byte
     return bytes(result)
 
 
-def read_message(connection: socket.socket, key: bytes, idle: float = 60) -> tuple[bytes, bytes]:
+def read_message(connection: socket.socket, key: bytes, idle: float = 60,
+                 max_payload: int = MAX_PAYLOAD) -> tuple[bytes, bytes]:
     # Allow user interaction / normal 10-second keep-alive gaps, while bounding
     # partial-frame delivery separately from the idle wait.
     header = read_exact(connection, 1, timeout=idle) + read_exact(connection, 15)
     size = int.from_bytes(header[1:3], "little")
-    if header[0] != 0xaa or size > MAX_PAYLOAD:
+    if header[0] != 0xaa or size > max_payload:
         raise ValueError("Invalid IP frame")
     encrypted = bool(header[4] & 1)
     wire_size = (size + 15) // 16 * 16 if encrypted else size
@@ -133,6 +134,8 @@ def configure_immediate_acks(connection, ws_api=None):
 
 class PanelSession:
     """One lazy raw TCP stream for application handshake/login/read continuity."""
+    frame_classes = (0, 1, 5, 7, 0xc, 0xe)  # Reply classes consumed as whole frames.
+
     def __init__(self, host: str, port: int, *, immediate_acks=False):
         self.host, self.port = host, port
         self.connection = None
@@ -205,7 +208,7 @@ class PanelSession:
             while len(self.pending) >= 37:
                 candidate = bytes(self.pending[:37])
                 if (sum(candidate[:-1]) % 256 == candidate[-1]
-                        and candidate[0] >> 4 in (0, 1, 5, 7, 0xc, 0xe)):
+                        and candidate[0] >> 4 in self.frame_classes):
                     frame_class = candidate[0] >> 4
                     classes = self.observation["valid_frame_classes"]
                     classes[frame_class] = classes.get(frame_class, 0) + 1
@@ -455,15 +458,15 @@ class GatewayBaud:
     # 1/2 remain provisional until corroborated; no firmware writes.
     RATES = {0: 9600, 1: 19200, 2: 38400, 3: 57600, 4: 115200}
 
-    def __init__(self, host: str, key_file: Path):
-        self.host, self.key_file = host, key_file
+    def __init__(self, host: str, key_file: Path, admin_port: int = 10002):
+        self.host, self.key_file, self.admin_port = host, key_file, admin_port
         self.restoration_needed = False
 
     def command(self, command: str) -> str:
         if command != "STATUS" and command not in {f"BAUD {r}" for r in self.RATES.values()}:
             raise ValueError("Disallowed management command")
         key = self.key_file.read_bytes().strip()
-        with socket.create_connection((self.host, 10002), timeout=3) as management:
+        with socket.create_connection((self.host, self.admin_port), timeout=3) as management:
             management.settimeout(3)
             management.sendall(key + b" " + command.encode("ascii") + b"\n")
             reply = bytearray()

@@ -1,0 +1,81 @@
+# InField upgrade adapter
+
+`scripts/infield_upgrade_proxy.py` carries Paradox InField 5.6.75 to one MG5050
+panel through the Leonardo gateway (original firmware 0.4.0). **It has never
+been run against the panel.** The read-only adapter is unchanged in behaviour.
+
+## What has been shown, and with what
+
+| Claim | Evidence |
+|---|---|
+| InField completes its whole upgrade task over this protocol | Real InField against the simulator |
+| The adapter carries the sequence, speed changes included | Automated tests against a fake gateway and panel |
+| Real InField through this adapter | Not yet run (rehearsal below) |
+| The real panel accepts any write or bootloader command | Unknown |
+| Real bootloader reply format and block size | Unknown; the simulator guessed them |
+| The Leonardo carries full-size blocks at 57600 to the panel's UART | Unknown |
+
+## Levels
+
+| Options | Forwards |
+|---|---|
+| none | identification, panel login, allowed reads |
+| `--allow-enter` | also the three-byte write at 0x0E2A and close (0x70) |
+| `--allow-enter --allow-format` | also format and the whole transfer; **erases the panel** |
+
+`--recovery` additionally permits a retry on a panel that no longer identifies
+as application 7.01.012 / bootloader 2.06.002.
+
+## Behaviour
+
+- Before format it fails closed: a refused frame ends that connection, and a
+  rejected panel login stops the adapter.
+- After format it does not give up: a refused or failed frame is withheld, the
+  session stays, and InField applies its own timeouts and retries. The adapter
+  never resends and never invents a panel reply. The one exception to the latter
+  is the single zero byte the network module returns for Initialize and Exit,
+  for which InField expects no panel reply.
+- Bootloader frames must match InField's shape, length and checksum; blocks must
+  be in order (a repeat of the last one is allowed). Panel replies are passed on
+  unchanged.
+- Whichever connection last started a panel session owns the panel. InField's
+  other, still polling connection is answered from the last genuine replies.
+- A speed change waits until the gateway reports every byte as written to the
+  UART, closes the data connection, sets the speed and reads it back.
+- It refuses to start if another client holds the gateway, the gateway is not
+  at 9600, or USB tracing (which would print panel data) is on.
+- Logs contain commands, lengths, status bytes and block counts, never data.
+
+## Rehearsal (nothing real connected)
+
+```powershell
+python scripts/infield_fake_gateway.py --gateway-key-file captures/infield-trace/fake-gateway.key
+python scripts/infield_upgrade_proxy.py --key-file secrets.infield-proxy.secret `
+  --gateway-key-file captures/infield-trace/fake-gateway.key --gateway 127.0.0.1 `
+  --bind PC-ADDRESS --port 10003 --lifetime 3600 --allow-enter --allow-format
+```
+
+Point InField at PC-ADDRESS port 10003.
+
+## Go / no-go before a real attempt
+
+Format is treated as the point of no return (inferred from its name and place in
+the sequence). If anything fails after it, assume the alarm does not work until
+recovered. The owner has said a 307USB can be arranged by the end of December
+2026 and that other options exist.
+
+- [ ] Rehearsal with real InField ends in "Transfer completed successfully!".
+- [ ] Gateway carry test of full-size frames at 57600, panel disconnected.
+- [ ] Home Assistant / PAI stopped; no USB serial monitor on the gateway.
+- [ ] Panel configuration saved and installer code at hand.
+- [ ] Panel mains and battery healthy; PC on mains power and not restarting.
+- [ ] Confirmed that firmware 7.16 suits this panel, and accepted that the
+      existing Home Assistant connection may behave differently afterwards.
+- [ ] A working alarm is not needed until recovery could be completed, including
+      while away.
+- [ ] Owner's explicit approval for the level being run.
+
+An intermediate run with only `--allow-enter` would show how the real panel
+answers the write and close without erasing anything. InField then fails at
+format, and the panel may stay in its programming state; whether a power cycle
+returns it to normal is not known.

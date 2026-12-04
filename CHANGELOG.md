@@ -46,6 +46,9 @@ Versions follow [Semantic Versioning](https://semver.org/).
 - Simulator run to the end of InField's upgrade task (`END`), 968 blocks over
   two firmware parts; InField showed "Transfer completed successfully!".
   Not tried against the panel.
+- Added `scripts/infield_upgrade_proxy.py` (writes and format opt-in) and a fake
+  gateway and panel to rehearse it; tested over loopback only. See
+  `docs/infield-upgrade-adapter.md`.
 
 - Live: with the connection held, real InField logged in to the panel and read
   status for about 34 s (102 reads), then disconnected; the adapter released the
