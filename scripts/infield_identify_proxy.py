@@ -22,6 +22,13 @@ IDENTIFY_VARIANT_ONE = bytes([0x72, 1]) + bytes(34) + bytes([0x73])
 MAX_PAYLOAD = 512
 
 
+# Owner-approved bounds for holding a live session after the record reply.
+HOLD_SECONDS = 60
+HOLD_READS = 300
+HOLD_FF_RELEASE = 3
+HOLD_MESSAGES = 400
+
+
 def transpose(data: bytes) -> bytes:
     return b"".join(data[offset + row:offset + 16:4]
                     for offset in range(0, len(data), 16) for row in range(4))
@@ -64,10 +71,10 @@ def read_exact(connection: socket.socket, size: int, timeout: float = 4) -> byte
     return bytes(result)
 
 
-def read_message(connection: socket.socket, key: bytes) -> tuple[bytes, bytes]:
+def read_message(connection: socket.socket, key: bytes, idle: float = 60) -> tuple[bytes, bytes]:
     # Allow user interaction / normal 10-second keep-alive gaps, while bounding
     # partial-frame delivery separately from the idle wait.
-    header = read_exact(connection, 1, timeout=60) + read_exact(connection, 15)
+    header = read_exact(connection, 1, timeout=idle) + read_exact(connection, 15)
     size = int.from_bytes(header[1:3], "little")
     if header[0] != 0xaa or size > MAX_PAYLOAD:
         raise ValueError("Invalid IP frame")
@@ -496,7 +503,8 @@ def _handle(connection: socket.socket, password: bytes, host: str, port: int,
            canonical_login_mode: bool = False, status_reads: bool = False,
            inventory_budget=None, transport=None, record_budget=None, cpu_budget=None,
            preserve_client_source=False, quiet_before_inventory=False,
-           hold_after_record=False, read_limit=32, message_limit=256) -> None:
+           hold_after_record=False, read_limit=32, message_limit=256,
+           hold_seconds=None, hold_reads=None, ff_release=None) -> None:
     transport_args = {"transport": transport} if transport is not None else {}
     key = password
     authenticated = False
@@ -511,11 +519,29 @@ def _handle(connection: socket.socket, password: bytes, host: str, port: int,
     reads = 0
     record_returned_at = None
     held = False
+    held_reads = 0
+    release_at = None  # Set by a held FF; cancelled by the next read.
     deadline = time.monotonic() + 900
     for _ in range(message_limit):
         if time.monotonic() >= deadline:
             break
-        header, payload = read_message(connection, key)
+        limits = []
+        if held and hold_seconds is not None:
+            limits.append((record_returned_at + hold_seconds, "held time limit"))
+        if release_at is not None:
+            limits.append((release_at, "no read after FF"))
+        if limits:
+            until, reason = min(limits)
+            remaining = until - time.monotonic()
+            try:
+                if remaining <= 0:
+                    raise TimeoutError(reason)
+                header, payload = read_message(connection, key, idle=min(60, remaining))
+            except TimeoutError:
+                print(f"Held session released: {reason}; held reads={held_reads}", flush=True)
+                return
+        else:
+            header, payload = read_message(connection, key)
         kind, command = header[3], header[5]
         encrypted = bool(header[4] & 1)
         print(f"IP request type={kind} command=0x{command:02x} bytes={len(payload)}", flush=True)
@@ -560,6 +586,9 @@ def _handle(connection: socket.socket, password: bytes, host: str, port: int,
             read_source = panel_source if preserve_client_source else 2
             query = canonical_status_read(payload, allow_inventory_zero=inventory_enabled,
                                           source_id=read_source)
+            if held and hold_reads is not None and held_reads >= hold_reads:
+                print(f"Held session released: read limit; held reads={held_reads}", flush=True)
+                return
             permitted = inventory_enabled if inventory_request else status_reads
             if not permitted or not panel_authenticated or query is None or reads >= read_limit:
                 if len(payload) == 37:
@@ -567,6 +596,9 @@ def _handle(connection: socket.socket, password: bytes, host: str, port: int,
                 print("Read blocked: only authenticated, bounded RAM status blocks may pass", flush=True)
                 return
             reads += 1
+            if held:
+                held_reads += 1
+                release_at = None
             if inventory_request:
                 # Consume before I/O. No retries following a lost response.
                 inventory_budget[0] -= 1
@@ -658,13 +690,15 @@ def _handle(connection: socket.socket, password: bytes, host: str, port: int,
         local = {0xf2: b"\x00", 0xf3: b"\x01" + bytes(16),
                  0xf4: b"\x01", 0xf8: b"\x01"}
         if kind == 3 and command == 0xff and held:
+            if ff_release is not None and release_at is None:
+                release_at = time.monotonic() + ff_release
             print("EXPERIMENT: FF left unanswered; connection and session held", flush=True)
             continue
         if kind == 3 and command in local:
             connection.sendall(encode(1, command, local[command], key,
                                      encrypted=encrypted, flags=0x38))
             if command == 0xf4 and hold_after_record and record_returned_at is not None:
-                # Simulator experiment only (no command-line option here).
+                # Opt-in experiment; live use is bounded by the HOLD_ limits.
                 held = True
                 print("EXPERIMENT: F4 acknowledged; session held after record", flush=True)
             elif command == 0xf4:
@@ -728,13 +762,15 @@ def handle(connection, password, host, port, baud_controller=None, allow_start=F
            login_budget=None, canonical_login_mode=False, status_reads=False,
            inventory_budget=None, persistent_panel=False, record_budget=None,
            immediate_acks=False, cpu_budget=None, preserve_client_source=False, quiet_before_inventory=False,
-           hold_after_record=False, read_limit=32, message_limit=256):
+           hold_after_record=False, read_limit=32, message_limit=256,
+           hold_seconds=None, hold_reads=None, ff_release=None):
     transport = PanelSession(host, port, immediate_acks=immediate_acks) if persistent_panel else None
     try:
         return _handle(connection, password, host, port, baud_controller, allow_start,
                        login_budget, canonical_login_mode, status_reads, inventory_budget, transport,
                        record_budget, cpu_budget, preserve_client_source, quiet_before_inventory,
-                       hold_after_record, read_limit, message_limit)
+                       hold_after_record, read_limit, message_limit,
+                       hold_seconds, hold_reads, ff_release)
     finally:
         # Release raw stream before main() tries authenticated baud restoration.
         if transport is not None:
@@ -773,6 +809,10 @@ def main() -> None:
                         help="Preserve recognized genuine WinLoad login source 1-4 and use it for bounded block reads")
     parser.add_argument("--quiet-before-inventory", action="store_true",
                         help="Passive event-only quiet gate: 75ms gap, 500ms/256-byte caps before single block read")
+    parser.add_argument("--hold-after-record", action="store_true",
+                        help=f"Owner-approved trial: keep the session through F4/FF after the record, "
+                             f"at most {HOLD_SECONDS} s or {HOLD_READS} reads, released {HOLD_FF_RELEASE} s "
+                             "after FF without a read; the proxy stops after the login session")
     args = parser.parse_args()
     password = args.key_file.read_bytes().strip()
     if not 4 <= len(password) <= 32:
@@ -795,6 +835,13 @@ def main() -> None:
         parser.error("Record probe requires single-attempt login option")
     if args.quiet_before_inventory and not args.inventory_zero_once:
         parser.error("Quiet gate requires single inventory read")
+    if args.hold_after_record and not (args.record_eight_once and args.status_reads
+                                       and args.canonical_login):
+        parser.error("Held session requires record probe, status reads and canonical login")
+    hold_args = (dict(hold_after_record=True, read_limit=HOLD_READS + 32,
+                      message_limit=HOLD_MESSAGES, hold_seconds=HOLD_SECONDS,
+                      hold_reads=HOLD_READS, ff_release=HOLD_FF_RELEASE)
+                 if args.hold_after_record else {})
     controller = GatewayBaud(args.gateway, args.gateway_key_file) if args.negotiate_baud else None
     login_budget = [1] if args.login_once else None
     inventory_budget = [1] if args.inventory_zero_once else None
@@ -823,7 +870,7 @@ def main() -> None:
                            args.status_reads, inventory_budget, persistent_panel=True,
                            record_budget=record_budget, immediate_acks=args.immediate_acks,
                            cpu_budget=cpu_budget, preserve_client_source=args.preserve_client_source,
-                           quiet_before_inventory=args.quiet_before_inventory)
+                           quiet_before_inventory=args.quiet_before_inventory, **hold_args)
                 except (OSError, EOFError, ValueError) as error:
                     # Exceptions may embed packet/key material; never log their text.
                     print(f"Session ended: {type(error).__name__}; exception details not logged", flush=True)
@@ -833,6 +880,9 @@ def main() -> None:
                     if controller is not None:
                         controller.restore()
             print("Client connection closed", flush=True)
+            if args.hold_after_record and login_budget == [0]:
+                print("Login session finished; held trial is single use", flush=True)
+                break
         print("Proxy stopped", flush=True)
 
 

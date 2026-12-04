@@ -206,6 +206,64 @@ class ProxyTests(unittest.TestCase):
         output.write(" line\ntwo\n")
         self.assertEqual(stream.getvalue(), "SIMULATION: one line\nSIMULATION: two\n")
 
+    def held_session(self, after, **limits):
+        """Run a mocked session up to the record reply, then the given messages."""
+        def header(kind, command):
+            result = bytearray(16)
+            result[3:6] = bytes([kind, 1, command])
+            return result
+        passport_body = bytearray(36)
+        passport_body[4] = 65
+        passport = simulation.packet(passport_body)
+        query = bytearray(36)
+        query[:10] = bytes.fromhex("c80025030008000000f8")
+        status = bytearray(36)
+        status[:4] = bytes.fromhex("50008000")
+        status[33] = 2
+        incoming = [(header(3, 0xf0), b"demo"), (header(4, 0), proxy.IDENTIFY),
+                    (header(4, 0), simulation.packet(b"\x5f\x20" + bytes(34))),
+                    (header(4, 0), passport),
+                    (header(4, 0), simulation.packet(query))]
+        messages = {"f4": (header(3, 0xf4), b""), "ff": (header(3, 0xff), bytes(16)),
+                    "read": (header(4, 0), simulation.packet(status))}
+        incoming += [messages.get(item, item) for item in after]
+        output, transport = io.StringIO(), Mock()
+        with contextlib.ExitStack() as stack:
+            stack.enter_context(contextlib.redirect_stdout(output))
+            reader = stack.enter_context(patch.object(proxy, "read_message", side_effect=incoming))
+            stack.enter_context(patch.object(proxy, "panel_identification", return_value=proxy.IDENTIFY))
+            stack.enter_context(patch.object(proxy, "panel_start", return_value=passport))
+            stack.enter_context(patch.object(proxy, "panel_login", return_value=b"\x10" + bytes(36)))
+            stack.enter_context(patch.object(proxy, "panel_record_upload",
+                                             return_value=simulation.record_fixture("status2-empty")))
+            panel_read = stack.enter_context(patch.object(proxy, "panel_status_read",
+                                                          return_value=b"opaque fixture"))
+            proxy._handle(Mock(), b"demo", "unused.invalid", 0, allow_start=True,
+                          login_budget=[1], canonical_login_mode=True, status_reads=True,
+                          record_budget=[1], transport=transport, hold_after_record=True,
+                          **limits)
+        return output.getvalue(), panel_read, reader
+
+    def test_held_session_releases_when_nothing_follows_ff(self):
+        output, panel_read, reader = self.held_session(
+            ["f4", "ff", "read", "ff", TimeoutError()], ff_release=3)
+        self.assertEqual(panel_read.call_count, 1)
+        self.assertIn("released: no read after FF; held reads=1", output)
+        # The read cancels the first FF's countdown; the second one is bounded.
+        self.assertNotIn("idle", reader.call_args_list[-2].kwargs)
+        self.assertLessEqual(reader.call_args_list[-1].kwargs["idle"], 3)
+
+    def test_held_session_stops_at_read_limit_before_panel_io(self):
+        output, panel_read, _ = self.held_session(
+            ["f4", "ff", "read", "read", "read"], hold_reads=2, ff_release=3)
+        self.assertEqual(panel_read.call_count, 2)
+        self.assertIn("released: read limit; held reads=2", output)
+
+    def test_held_session_stops_at_time_limit(self):
+        output, panel_read, _ = self.held_session(["f4"], hold_seconds=0)
+        panel_read.assert_not_called()
+        self.assertIn("released: held time limit", output)
+
     def test_record_transport_summary_counts_existing_buffer_without_io(self):
         transport = proxy.PanelSession("unused.invalid", 0)
         private = b"PRIVATE BUFFER CONTENT"

@@ -6,6 +6,11 @@ Versions follow [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- Added opt-in `--hold-after-record` to the live adapter for one owner-approved
+  trial: at most 60 s or 300 reads after the record reply, release 3 s after FF
+  without a read, and stop after the login session. 58 host tests pass; live
+  result pending.
+
 - Held simulator session ran about 267 s (1,065 reads) and InField disconnected
   without an error, sending only FF and then falling silent. Simulator-only read
   and message limits raised for this; its log is now written as the session
