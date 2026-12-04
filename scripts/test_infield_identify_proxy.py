@@ -341,6 +341,43 @@ class ProxyTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 simulation.version_bytes(bad)
 
+    def test_simulated_bootloader_commands_are_opt_in_and_bounded_to_known_frames(self):
+        def frame(command, length, fill=0):
+            body = bytearray([0xa5]) + length.to_bytes(2, "little") + bytes([command])
+            body += bytes([fill]) * (length - 5)
+            return bytes(body) + bytes([sum(body) % 256])
+        request = frame(0x30, 17, fill=7)
+        self.assertEqual(simulation.boot_command(request), 0x30)
+        reply = simulation.boot_fixture(request)
+        self.assertEqual((len(reply), reply[4], (reply[6] + 1) * 16, reply[13]),
+                         (18, 0, simulation.SIMULATED_BLOCK_SIZE, request[15]))
+        self.assertEqual(reply[-1], sum(reply[:-1]) % 256)
+        self.assertEqual(len(simulation.boot_fixture(frame(0x36, 13))), 6)
+        self.assertEqual(simulation.boot_fixture(frame(0x40, 6)), b"\x00")
+        leave = bytes([0xa5, 5, 0, 0x33, 0xdd])
+        self.assertEqual(simulation.boot_command(leave), 0x33)
+        block = frame(0x11, simulation.SIMULATED_BLOCK_SIZE + 7, fill=0x5a)
+        self.assertEqual(simulation.boot_command(block), 0x11)
+        for bad in (request[:-1] + bytes([request[-1] ^ 1]), frame(0x30, 18), frame(0x99, 17),
+                    frame(0x11, 135), bytes([0xa5, 5, 0, 0x33, 0]), request[:4]):
+            self.assertIsNone(simulation.boot_command(bad))
+
+        header = bytearray(16)
+        header[3:6] = bytes([4, 1, 0])
+        header = bytes(header)
+        end = (header, b"x")
+        for writes, enabled, answered in ((1, True, True), (0, True, False), (1, False, False)):
+            session = Mock(after_read=True, writes=writes, unanswered=0, blocks=0, boot=0)
+            reader = simulation.acknowledging_reader(
+                Mock(side_effect=[(header, block), end]), session, ack_boot=enabled)
+            output = io.StringIO()
+            with contextlib.redirect_stdout(output):
+                with patch.object(proxy, "encode", return_value=b"wire") as encode:
+                    result = reader(Mock(), b"key1")
+            self.assertEqual(result, end if answered else (header, block))
+            self.assertEqual(encode.call_count, int(answered))
+            self.assertNotIn("5a5a", output.getvalue())
+
     def test_simulated_bootloader_version_is_opt_in(self):
         plain = simulation.fixtures()[0]
         self.assertEqual(plain[18:21], bytes(3))

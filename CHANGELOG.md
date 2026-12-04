@@ -36,6 +36,9 @@ Versions follow [Semantic Versioning](https://semver.org/).
   version and found no file. Simulator `--boot-version` added.
 - Simulator run with the bootloader version: InField passed Validate and sent
   bootloader command 0xA5 to format; blocked, ending in Error Code 4.
+- Read InField's bootloader commands offline (format to exit). Simulator
+  `--ack-bootloader` answers them with guessed replies and discards firmware
+  data; simulator only, not yet run against InField.
 
 - Live: with the connection held, real InField logged in to the panel and read
   status for about 34 s (102 reads), then disconnected; the adapter released the

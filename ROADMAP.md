@@ -176,7 +176,8 @@ This is a custom BLE client gateway, not an ESPHome Bluetooth proxy.
 - [x] Simulator: identify the InField code that drives the upgrade.
 - [x] Simulator: learn each upgrade step's result and why the task ended after
       the first stage (missing bootloader version).
-- [ ] Offline: InField's expected replies to the 0xA5 format command.
+- [x] Offline: InField's expected replies to the 0xA5 bootloader commands.
+- [ ] Simulator: run InField through format, programming and exit.
 - [ ] A recovery plan agreed before any upgrade traffic reaches the panel.
 - [ ] Establish record-response/product-error semantics offline; full InField
       compatibility remains open. Local FF remains blocked pending verification.

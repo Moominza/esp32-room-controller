@@ -763,6 +763,30 @@ there is no panel behind the simulator, and the live adapter forwards neither
 0x60, 0x70 nor 0xA5. The lookup probe printed the first characters of the
 firmware data as `????`; it now reports only whether data was found.
 
+### Bootloader commands, read offline
+
+From `TBoot_2_02_000` in InField. Not observed against a real panel. Frames are
+`A5`, length (two bytes, low first), command, data, checksum.
+
+| Step | Command | Request bytes | What InField checks in the reply |
+|---|---|---:|---|
+| Format | 0x30 | 17 | 18 bytes: byte 4 = 0; byte 6 gives the block size, (n+1)×16; byte 11 erase wait in seconds; byte 13 equals request byte 15 |
+| ValidateFormat | 0x36 | 13 | 6 bytes: byte 4 = 0 |
+| Initialize | 0x40 | 6 | no panel reply expected; the network module answers one zero byte; byte 4 selects a rate |
+| Programming | 0x11 or 0x31 | block size + 7 | 6 bytes: byte 4 = 0; bytes 4..5 of the request are the block index |
+| ValidateProgramming | 0x32 | 15 | 6 bytes: byte 4 = 0 |
+| ExitProg | 0x33 | 5 (last byte 0xDD, no checksum) | no panel reply expected |
+
+The connection layer itself rejects a reply whose first byte has high nibble E.
+A sixth command, 0x41, is built by one routine but sent through a method that
+does nothing on a network connection.
+
+The simulator's `--ack-bootloader` (needs `--ack-writes`) answers these frames
+with guessed replies after a simulated write on the same connection. It reports
+a 256-byte block size, which is a guess, discards block data unread, and logs
+only the command, length and block index. The live adapter is unchanged and
+forwards none of them.
+
 ### Longer held session (simulator, no tracer)
 
 With the simulator-only limits raised to 4,000 reads and 4,500 messages (the

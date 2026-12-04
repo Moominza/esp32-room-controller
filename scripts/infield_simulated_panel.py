@@ -22,6 +22,17 @@ SIMULATED_WRITE_LIMIT = 64  # per connection
 UNANSWERED_70_LIMIT = 8  # per connection
 UNANSWERED_70_IDLE = 600  # seconds the simulator then waits for InField
 
+# 0xA5 bootloader frames, read from InField's TBoot_2_02_000 code:
+# A5, length (two bytes, low first), command, ..., checksum.
+BOOT_COMMANDS = {0x30: "format", 0x36: "validate format", 0x40: "initialize",
+                 0x11: "write block", 0x31: "write block",
+                 0x32: "validate programming", 0x33: "exit programming"}
+BOOT_LENGTHS = {0x30: 17, 0x36: 13, 0x40: 6, 0x32: 15, 0x33: 5}
+SIMULATED_BLOCK_SIZE = 256  # GUESS; the format reply tells InField this size
+SIMULATED_BLOCK_LIMIT = 20000  # per connection
+SIMULATED_BOOT_LIMIT = 200  # other bootloader commands, per connection
+BLOCK_LOG_INTERVAL = 200
+
 
 def packet(data):
     data = bytearray(data)
@@ -37,7 +48,43 @@ def write_fixture(request):
     return packet(response)
 
 
-def acknowledging_reader(read, session, answer_close=False):
+def boot_command(payload):
+    """The command byte of a well-formed 0xA5 frame, otherwise None."""
+    if (len(payload) < 5 or payload[0] != 0xa5
+            or int.from_bytes(payload[1:3], "little") != len(payload)):
+        return None
+    command = payload[3]
+    if command not in BOOT_COMMANDS:
+        return None
+    expected = BOOT_LENGTHS.get(command, SIMULATED_BLOCK_SIZE + 7)
+    if len(payload) != expected:
+        return None
+    if command == 0x33:  # Fixed final byte in place of a checksum.
+        return command if payload[4] == 0xdd else None
+    return command if sum(payload[:-1]) % 256 == payload[-1] else None
+
+
+def boot_fixture(request):
+    """GUESSED answer to a bootloader command; only the fields InField reads.
+
+    Initialize and exit are sent without expecting a panel reply: InField wants
+    a single zero byte from the network module. Otherwise byte 4 is the status.
+    """
+    command = request[3]
+    if command in (0x40, 0x33):
+        return b"\x00"
+    response = bytearray(18 if command == 0x30 else 6)
+    response[:4] = bytes([0xa5, len(response), 0, command])
+    if command == 0x30:
+        response[6] = SIMULATED_BLOCK_SIZE // 16 - 1
+        response[11] = 1  # erase wait in seconds
+        response[12] = 1
+        response[13] = request[15]  # InField compares this with the area type
+    response[-1] = sum(response[:-1]) % 256
+    return bytes(response)
+
+
+def acknowledging_reader(read, session, answer_close=False, ack_boot=False):
     """Wrap the adapter's reader so the SIMULATOR answers 0x60 itself.
 
     Only after a block read on the same connection, which the adapter has by
@@ -47,6 +94,34 @@ def acknowledging_reader(read, session, answer_close=False):
     def reader(connection, key, **kwargs):
         while True:
             header, payload = read(connection, key, **kwargs)
+            command = boot_command(payload) if ack_boot else None
+            if (command is not None and header[3] in (3, 4) and header[5] == 0
+                    and getattr(session, "writes", 0)):
+                block = command in (0x11, 0x31)
+                if block:
+                    session.blocks += 1
+                    index = int.from_bytes(payload[4:6], "little")
+                    allowed = session.blocks <= SIMULATED_BLOCK_LIMIT
+                    if allowed and (session.blocks <= 3 or session.blocks % BLOCK_LOG_INTERVAL == 0):
+                        print(f"Simulated bootloader block number {session.blocks}: "
+                              f"command=0x{command:02x} index={index}; data discarded unread",
+                              flush=True)
+                else:
+                    session.boot += 1
+                    allowed = session.boot <= SIMULATED_BOOT_LIMIT
+                    if allowed:
+                        extra = f"; byte4=0x{payload[4]:02x}" if command == 0x40 else ""
+                        print(f"Simulated bootloader {BOOT_COMMANDS[command]}: "
+                              f"command=0x{command:02x} length={len(payload)} "
+                              f"kind={header[3]} blocks so far={session.blocks}{extra}; "
+                              "guessed reply, nothing stored", flush=True)
+                if not allowed:
+                    return header, payload
+                kwargs["idle"] = UNANSWERED_70_IDLE
+                connection.sendall(protocol.encode(2, header[5], boot_fixture(payload), key,
+                                                   encrypted=bool(header[4] & 1),
+                                                   subcommand=header[6]))
+                continue
             serial = ((header[3], header[5]) == (4, 0) and len(payload) == 37
                       and sum(payload[:-1]) % 256 == payload[-1])
             if serial and payload[0] == 0x50:
@@ -171,7 +246,7 @@ def record_fixture(mode):
 
 @contextlib.contextmanager
 def backend(record_mode="blocked", explore_reads=False, ack_writes=False,
-            answer_close=False, rf_version="1.02.003", boot_version=None):
+            answer_close=False, rf_version="1.02.003", boot_version=None, ack_boot=False):
     """Replace all panel I/O once; yield a function serving one connection.
 
     The fictional UART is shared, so parallel connections are possible, as
@@ -216,6 +291,7 @@ def backend(record_mode="blocked", explore_reads=False, ack_writes=False,
         return record_fixture(record_mode)
     def serve(connection, key, hold_after_record=False):
         session.after_read, session.writes, session.unanswered = False, 0, 0
+        session.blocks, session.boot = 0, 0
         protocol.handle(connection, key, "SIMULATION.invalid", 0, baud,
                         allow_start=True, login_budget=[1], canonical_login_mode=True,
                         status_reads=True, inventory_budget=[8 if hold_after_record else 1],
@@ -240,7 +316,8 @@ def backend(record_mode="blocked", explore_reads=False, ack_writes=False,
         if ack_writes:
             stack.enter_context(patch.object(protocol, "read_message",
                                              side_effect=acknowledging_reader(protocol.read_message,
-                                                                              session, answer_close)))
+                                                                              session, answer_close,
+                                                                              ack_boot)))
         yield serve
 
 
@@ -277,6 +354,9 @@ def main():
                              "and hold the connection open on a following 0x70")
     parser.add_argument("--answer-close", action="store_true",
                         help="With --ack-writes, answer the following 0x70 with a guessed reply")
+    parser.add_argument("--ack-bootloader", action="store_true",
+                        help="With --ack-writes, answer 0xA5 bootloader commands with guessed "
+                             "replies; firmware data is discarded unread")
     parser.add_argument("--rf-version", default="1.02.003", type=str,
                         help="Version the simulated second processor reports")
     parser.add_argument("--boot-version",
@@ -284,6 +364,8 @@ def main():
     args = parser.parse_args()
     if args.answer_close and not args.ack_writes:
         parser.error("--answer-close needs --ack-writes")
+    if args.ack_bootloader and not args.ack_writes:
+        parser.error("--ack-bootloader needs --ack-writes")
     key = args.key_file.read_bytes().strip()
     if not 4 <= len(key) <= 32 or not 1 <= args.lifetime <= 3600:
         parser.error("Key length must be 4-32; lifetime 1-3600 seconds")
@@ -291,7 +373,7 @@ def main():
     print(f"SIMULATION ONLY listening on {args.bind}:{args.port}; no alarm backend; mode={args.record_mode}; hold_after_record={args.hold_after_record}", flush=True)
     with socket.socket() as server, backend(args.record_mode, args.explore_reads, args.ack_writes,
                                          args.answer_close, args.rf_version,
-                                         args.boot_version) as serve:
+                                         args.boot_version, args.ack_bootloader) as serve:
         server.bind((args.bind, args.port))
         server.listen(4)
         server.settimeout(1)
