@@ -819,7 +819,8 @@ reported success (968 blocks in total). It then repeated identification, start
 and login, read the block at 0x0E2A, sent 0x70 and closed with F4 and FF. For
 the non-firmware part no bootloader command and no further 0x60 write was seen.
 The last steps logged were `ExitProgramming - Result=No cheked` (InField's
-spelling) and `END`. What the user interface showed is not recorded here.
+spelling) and `END`. InField then showed "Transfer completed successfully!"
+(owner's screenshot), while connected to the simulator.
 
 The reads behind those last steps returned fictional zeros, so the behaviour of
 `ExitProgramming` against real panel memory is unknown.
