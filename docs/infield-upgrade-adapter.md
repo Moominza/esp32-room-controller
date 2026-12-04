@@ -145,6 +145,13 @@ before. The fake panel now returns a non-zero block, and rules that rested on
 guessed panel replies were relaxed as described above. Real bootloader replies
 are still unknown.
 
+### Rehearsal after those changes
+
+Real InField, adapter with both write options, fake panel with a non-zero flag
+block and a made-up Panel ID containing zeros: "Transfer completed
+successfully!". The write was accepted, both parts (968 blocks) were carried and
+the closing login, read and close ran.
+
 ## Go / no-go before a real attempt
 
 Format is treated as the point of no return (inferred from its name and place in
@@ -152,7 +159,7 @@ the sequence). If anything fails after it, assume the alarm does not work until
 recovered. The owner has said a 307USB can be arranged by the end of December
 2026 and that other options exist.
 
-- [ ] Rehearsal with real InField ends in "Transfer completed successfully!".
+- [x] Rehearsal with real InField ends in "Transfer completed successfully!".
 - [x] Gateway carry test of full-size frames at 57600, panel disconnected: no
       bytes lost; occasional delays up to 2.1 s (see above).
 - [x] Rehearsal with delayed block replies (`--stall` on the fake gateway).
