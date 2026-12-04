@@ -15,6 +15,16 @@ class ReadyReportTest(unittest.TestCase):
         self.assertEqual(trace.sanitise(ready), ready)
 
 
+class UpgradeStepTest(unittest.TestCase):
+    def test_upgrade_step_text_is_kept_and_shown(self):
+        event = trace.sanitise({"probe": "exe.upgrade_step", "phase": "enter",
+                                "step": "Format - Result=Ok", "body": "dropped"})
+        self.assertEqual(event["step"], "Format - Result=Ok")
+        self.assertNotIn("body", event)
+        self.assertIn("step=Format - Result=Ok", trace.describe(event))
+        self.assertIsNone(trace.sanitise({"probe": "x", "step": "a" * 65}))
+
+
 class TraceTests(unittest.TestCase):
     def test_hashes_are_full_sha256(self):
         for digest in trace.HASHES.values():

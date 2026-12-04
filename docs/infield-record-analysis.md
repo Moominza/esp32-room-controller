@@ -661,6 +661,28 @@ it. The tracer now records callers of seven of them (open 0x008762B4, close
 no data is read. All 24 probes installed on a running InField. Which of them the
 upgrade uses is not yet known.
 
+### The upgrade driver (found by trace, then read offline)
+
+In a traced simulator run the connection probes showed a separate upgrade
+thread (InField's `TProduct.Execute_TaskBegin`, 0x00A712F0). Its first stage is
+logged as "EnterProgramming". Static reading of what it calls:
+
+- Log in (0x009BC6E0).
+- Read the block, then replace 3 bytes in it and send it back as command 0x60
+  (0x009BCE28). So **0x60 is a write**, by InField's own code. The address comes
+  from a configuration string; 0x0E2A was seen. The meaning of the 3 bytes is
+  unknown.
+- A reply is accepted as success when its checksum is right and its first byte
+  has high nibble 6. The simulator's guessed reply meets that.
+- Wait about 2 s, close with 0x70 (0x009BC9E0), and return the write's result.
+
+If that result is success, the log strings name these later stages per product
+area: EnterProg, Validate, Format, Initialize, ValidateFormat, Programming,
+ValidateProgramming, ExitProg, then ExitProgramming and Disconnect. In this run
+the upgrade thread had ended about 20 s after 0x70 with no further traffic; why
+is not yet known. New probes record each step's result and only the log lines
+beginning `TProduct.Execute_TaskBegin`. All 29 probes install.
+
 ### Longer held session (simulator, no tracer)
 
 With the simulator-only limits raised to 4,000 reads and 4,500 messages (the

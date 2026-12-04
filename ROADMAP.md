@@ -173,7 +173,9 @@ This is a custom BLE client gateway, not an ESPHome Bluetooth proxy.
       repeats it when unanswered. Upgrade mapping stopped there.
 - [ ] Upgrade replies for 0x60 and 0x70 from a trustworthy source; upgrading is
       not implemented.
-- [ ] Simulator: identify the InField code that drives the upgrade (probes added).
+- [x] Simulator: identify the InField code that drives the upgrade.
+- [ ] Simulator: learn each upgrade step's result and why the task ended after
+      the first stage.
 - [ ] Establish record-response/product-error semantics offline; full InField
       compatibility remains open. Local FF remains blocked pending verification.
 - [ ] Establish error-74/status semantics; sustained InField stability and the

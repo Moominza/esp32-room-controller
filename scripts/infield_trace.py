@@ -23,7 +23,7 @@ HASHES = {
 }
 ALLOWED_FIELDS = ("probe", "phase", "result", "callers", "sequence", "thread", "ms",
                   "status", "installed", "expected", "reason",
-                  "opcode", "length", "message", "code")
+                  "opcode", "length", "message", "code", "step")
 # Call chains are capped at 16; the ready report names every installed probe.
 LIST_LIMITS = {"callers": 16, "installed": 64}
 
@@ -71,6 +71,8 @@ def describe(event):
     for key in ("opcode", "length", "message", "code"):
         if key in event:
             text += f" {key}=0x{event[key] & 0xffffffff:X}"
+    if "step" in event:
+        text += f" step={event['step']}"
     if event.get("callers"):
         text += "\n       callers: " + " < ".join(event["callers"])
     return text

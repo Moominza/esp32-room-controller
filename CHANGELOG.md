@@ -25,6 +25,8 @@ Versions follow [Semantic Versioning](https://semver.org/).
 - Repeat with monitoring alive: same silence after the answered 0x70.
 - Tracer records callers of InField's IP connection methods, to find the code
   that drives the upgrade.
+- Found InField's upgrade driver: its first stage writes 3 bytes into the panel
+  (command 0x60) and closes (0x70). Added probes for its step results.
 
 - Live: with the connection held, real InField logged in to the panel and read
   status for about 34 s (102 reads), then disconnected; the adapter released the

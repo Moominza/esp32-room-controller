@@ -19,6 +19,25 @@ const PROBES = [
     bytes: '558bec83c4f05356578bf18bda8945fc', entry: true, leave: true },
   { name: 'dll.record_checksum_result', module: DLL, va: 0x627E10,
     bytes: '817e4801040082751b', field: 0x48 },
+  // The upgrade driver's own steps and their result codes.
+  { name: 'exe.upgrade_login', module: EXE, va: 0x9BC6E0,
+    bytes: '558bec83c4f85356578bf08b46048b80',
+    entry: true, leave: true, low8: true },
+  { name: 'exe.upgrade_read', module: EXE, va: 0x9BCBCC,
+    bytes: '558bec83c4f45356578bf98955fc8bf0',
+    entry: true, leave: true, low8: true },
+  { name: 'exe.upgrade_write', module: EXE, va: 0x9BCE28,
+    bytes: '558bec83c4f0535657894df88955fc8b',
+    entry: true, leave: true, low8: true },
+  { name: 'exe.upgrade_close', module: EXE, va: 0x9BC9E0,
+    bytes: '558bec83c4f85356578bf08b46048b80',
+    entry: true, leave: true, low8: true },
+  // InField's log call (an import thunk). Only the upgrade task's step lines
+  // are read; every other message is ignored unread beyond its prefix.
+  { name: 'exe.upgrade_step', module: EXE, va: 0x6EE4A8,
+    bytes: 'ff25eceec8008bc0', entry: true,
+    fields: c => ({ step: upgradeStep(c.ecx) }),
+    only: f => f.step !== null },
   // Virtual methods of InField's IP connection class. Callers only, no data:
   // whoever calls these on the upgrade connection is the upgrade code.
   { name: 'exe.ip_open', module: EXE, va: 0x8762B4,
@@ -72,6 +91,19 @@ const PROBES = [
     bytes: '558bec53568bf18bda', entry: true,
     fields: c => ({ code: c.ecx.add(4).readU32() }) },
 ];
+
+const STEP_PREFIX = 'TProduct.Execute_TaskBegin';
+
+function upgradeStep(pointer) {
+  try {
+    if (pointer.isNull()) return null;
+    for (let i = 0; i < STEP_PREFIX.length; i++) {
+      if (pointer.add(i * 2).readU16() !== STEP_PREFIX.charCodeAt(i)) return null;
+    }
+    return pointer.add(STEP_PREFIX.length * 2).readUtf16String()
+      .replace(/^[ -]+/, '').replace(/[^ -~]/g, '?').slice(0, 64);
+  } catch (e) { return null; }
+}
 
 function hex(buffer) {
   return Array.from(new Uint8Array(buffer),
