@@ -6,6 +6,10 @@ Versions follow [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- Live: with the connection held, real InField logged in to the panel and read
+  status for about 34 s (102 reads), then disconnected; the adapter released the
+  panel 3 s after FF. One short session; firmware transfer untouched.
+
 - Added opt-in `--hold-after-record` to the live adapter for one owner-approved
   trial: at most 60 s or 300 reads after the record reply, release 3 s after FF
   without a read, and stop after the login session. 58 host tests pass; live

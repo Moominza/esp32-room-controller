@@ -516,6 +516,21 @@ a suspect, not an established cause: connections were not timestamped. The
 adapter now logs accept and close times. Start live attempts with a freshly
 started InField.
 
+### Second bounded live attempt: held session worked
+
+With a freshly started InField, on the real panel through the unchanged 0.4.0
+gateway at 9600: real login accepted, one passive event consumed by the quiet
+gate, block 0000 and the type-8 record (status 2, number 0, count 0, 92 ms)
+returned. InField sent F4 and FF, both held, then 102 status reads were
+answered over about 34 s. At the owner's Disconnect it sent FF; with no read for
+3 s the adapter released the panel and stopped. No read was blocked or failed.
+Afterwards: UART 9600, raw client 0, no write errors.
+
+This is one live session of about 35 s after the record reply. It establishes
+that holding the connection avoids the earlier EC 82 at that step on this panel.
+It does not establish long-session stability, the meaning of the record's count
+0, or anything about firmware transfer. The single-use allowance is consumed.
+
 ### Longer held session (simulator, no tracer)
 
 With the simulator-only limits raised to 4,000 reads and 4,500 messages (the

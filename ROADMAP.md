@@ -165,7 +165,9 @@ This is a custom BLE client gateway, not an ESPHome Bluetooth proxy.
 - [x] Simulator: held session about 267 s past the old 32-read limit, then
       Disconnect without an error.
 - [ ] Idle release after FF in the adapter, tested in the simulator.
-- [ ] Owner-approved bounds, then live confirmation of the held connection.
+- [x] Live: one bounded held session (about 34 s, 102 reads) and release after
+      Disconnect on the real panel.
+- [ ] Longer live session, with newly approved bounds.
 - [ ] Establish record-response/product-error semantics offline; full InField
       compatibility remains open. Local FF remains blocked pending verification.
 - [ ] Establish error-74/status semantics; sustained InField stability and the
