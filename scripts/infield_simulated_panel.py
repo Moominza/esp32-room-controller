@@ -32,6 +32,9 @@ SIMULATED_BLOCK_SIZE = 256  # GUESS; the format reply tells InField this size
 SIMULATED_BLOCK_LIMIT = 20000  # per connection
 SIMULATED_BOOT_LIMIT = 200  # other bootloader commands, per connection
 BLOCK_LOG_INTERVAL = 200
+# InField's TConnectionIP.DoInit can replace the rate index with this byte
+# ("Set baud rate to 57600 (Do to patch value=1)") and wants it echoed.
+PATCHED_57600_SELECTOR = 0x83
 
 
 def packet(data):
@@ -205,11 +208,12 @@ def fixtures():
 
 
 class SimulatedBaud:
-    def __init__(self):
+    def __init__(self, allow_patched=False):
         self.selector = 0
+        self.allowed = set(range(5)) | ({PATCHED_57600_SELECTOR} if allow_patched else set())
 
     def select(self, selector):
-        if selector not in range(5):
+        if selector not in self.allowed:
             return False
         self.selector = selector  # Fictional transport; no management call.
         return True
@@ -258,7 +262,7 @@ def backend(record_mode="blocked", explore_reads=False, ack_writes=False,
     cpu_reply = with_boot_version(cpu_fixture(rf_version), boot_version)
     identification = with_boot_version(identification, boot_version)
     session = threading.local()  # One connection per thread.
-    baud = SimulatedBaud()
+    baud = SimulatedBaud(allow_patched=ack_boot)
     strict_read = protocol.canonical_status_read
     def explored_read(payload, **kwargs):
         # Simulator exploration: any well-formed block read, so that InField's

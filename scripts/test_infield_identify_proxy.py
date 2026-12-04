@@ -378,6 +378,12 @@ class ProxyTests(unittest.TestCase):
             self.assertEqual(encode.call_count, int(answered))
             self.assertNotIn("5a5a", output.getvalue())
 
+    def test_simulated_patched_rate_is_accepted_only_with_bootloader_replies(self):
+        self.assertFalse(simulation.SimulatedBaud().select(0x83))
+        patched = simulation.SimulatedBaud(allow_patched=True)
+        self.assertTrue(patched.select(0x83))
+        self.assertFalse(patched.select(0x84))
+
     def test_simulated_bootloader_version_is_opt_in(self):
         plain = simulation.fixtures()[0]
         self.assertEqual(plain[18:21], bytes(3))

@@ -787,6 +787,13 @@ a 256-byte block size, which is a guess, discards block data unread, and logs
 only the command, length and block index. The live adapter is unchanged and
 forwards none of them.
 
+First simulator run with these replies: InField reported success for Format,
+Initialize, ValidateFormat and a second Initialize. It then sent the network
+rate command with 0x83, which the simulator refused. `TConnectionIP.DoInit`
+substitutes that byte for 57600 ("Do to patch value=1") and requires it echoed;
+the simulator now does so with `--ack-bootloader`. A live adapter would have to
+set the gateway to 57600 for it.
+
 ### Longer held session (simulator, no tracer)
 
 With the simulator-only limits raised to 4,000 reads and 4,500 messages (the
