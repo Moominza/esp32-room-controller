@@ -728,6 +728,13 @@ without programming. This path fits the trace but was not itself probed. Which
 panel replies supply those bytes is not yet known; the boot version, which the
 simulator does not report, is a candidate.
 
+Offline: the lookup at 0x00A703E8 dispatches on area type (type 1 goes to
+0x009B82DC and 0x009B7CC0), which compares a version object against fixed
+thresholds and picks a different firmware-file class for each range. So the file
+is chosen from version numbers InField holds. Which replies supply them is
+easier to observe than to trace statically: new probes record the area type and
+version arguments, the chosen file name and the section count. All 37 install.
+
 ### Longer held session (simulator, no tracer)
 
 With the simulator-only limits raised to 4,000 reads and 4,500 messages (the

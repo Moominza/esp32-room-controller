@@ -32,6 +32,7 @@ Versions follow [Semantic Versioning](https://semver.org/).
 - Added probes for InField's part/area choice and a simulator `--rf-version`.
 - Run: three parts chosen, but no area was programmed; probably no matching
   firmware data for the simulated panel. Fixed the simulated version encoding.
+- Added probes for InField's firmware file lookup.
 
 - Live: with the connection held, real InField logged in to the panel and read
   status for about 34 s (102 reads), then disconnected; the adapter released the
